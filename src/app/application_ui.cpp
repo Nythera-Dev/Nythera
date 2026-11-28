@@ -4,7 +4,7 @@
 #include "compositors/compositor_detect.h"
 #include "config/application_paths.h"
 #include "config/config_types.h"
-#include "config/files_config_validator.h"
+#include "config/schema/declarative_schema.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "dbus/idle/screensaver_service.h"
@@ -846,14 +846,13 @@ void Application::initNotificationAndOsd() {
         .appId = "files",
         .displayName = "Nythera Files",
         .configDir = configDir,
-        .validator = [configDir](const nythera::config::SourcedMergeResult& loaded) {
-          auto problem = nythera::config::validateFilesConfiguration(loaded);
-          // The running Shell may have an older schema than the Files writer.
-          // Trust only the exact merged configuration Files validated.
-          if (problem && nythera::config::matchesValidatedApplicationConfigWrite("files", configDir, loaded))
-            problem.reset();
-          return problem;
-        },
+        .validator = nythera::config::makeDeclarativeAppConfigValidator({
+            .appId = "files",
+            .displayName = "Nythera Files",
+            .configDir = configDir,
+            .isApplicationInstalled = [] { return nythera::config::isExecutableInstalled("nythera-file-manager"); },
+            .trustAttestedWrites = true,
+        }),
     });
     const std::string displayName = filesMonitor.displayName();
     filesMonitor.setProblemCallback(
