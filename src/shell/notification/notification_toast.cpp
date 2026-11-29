@@ -16,6 +16,7 @@
 #include "render/render_context.h"
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
+#include "shell/notification/job_control_button.h"
 #include "shell/surface/edge_inset.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -76,6 +77,12 @@ namespace {
   constexpr float kActionGap = Style::spaceXs;
   constexpr float kActionRowGap = Style::spaceSm;
   std::string fallbackActionLabel() { return i18n::tr("notifications.actions.fallback"); }
+
+  std::size_t countTextLines(std::string_view text) {
+    if (StringUtils::isBlank(text))
+      return 0;
+    return 1 + static_cast<std::size_t>(std::ranges::count(text, '\n'));
+  }
 
   bool hasInlineReplyAction(const std::vector<std::string>& actions) {
     const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
@@ -348,48 +355,7 @@ namespace {
       if (const auto it = hints.actionGlyphs.find(std::string(actionKey)); it != hints.actionGlyphs.end()) {
         glyph = it->second;
       }
-      return ui::button({
-          .text = std::string(label),
-          .glyph = std::move(glyph),
-          .fontSize = Style::fontSizeCaption * scale,
-          .glyphSize = Style::fontSizeCaption * scale,
-          .paddingV = 2.0F * scale,
-          .paddingH = 0.0F,
-          .radius = 0.0F,
-          .configure = [](Button& button) {
-            button.setMinHeight(0.0F);
-            button.setCustomPalette(
-                Button::ButtonPalette{
-                    .borderWidth = 0.0F,
-                    .normal =
-                        {
-                            .bg = clearColorSpec(),
-                            .border = clearColorSpec(),
-                            .label = colorSpecFromRole(ColorRole::OnSurface),
-                        },
-                    .hover =
-                        {
-                            .bg = clearColorSpec(),
-                            .border = clearColorSpec(),
-                            .label = colorSpecFromRole(ColorRole::Primary),
-                        },
-                    .pressed =
-                        {
-                            .bg = clearColorSpec(),
-                            .border = clearColorSpec(),
-                            .label = colorSpecFromRole(ColorRole::Primary),
-                        },
-                    .disabled =
-                        {
-                            .bg = clearColorSpec(),
-                            .border = clearColorSpec(),
-                            .label = colorSpecFromRole(ColorRole::OnSurface, 0.55F),
-                        },
-                    .selected = std::nullopt,
-                }
-            );
-          },
-      });
+      return nythera::shell::makeJobControlButton(std::string(label), std::move(glyph), scale);
     }
     return ui::button({
         .text = std::string(label),
@@ -1216,6 +1182,7 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
   const auto previous = entry->job;
   const auto title = job.title.empty() ? job.desktopEntry : job.title;
   const bool primaryChanged = entry->summary != title || entry->body != job.infoMessage;
+  const bool infoGeometryChanged = countTextLines(entry->body) != countTextLines(job.infoMessage);
   const auto progress = job.fraction();
   const bool progressVisibilityChanged = (previous && previous->fraction().has_value()) != progress.has_value();
   const bool controlStateChanged = !previous
@@ -1251,7 +1218,10 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
   entry->summary = title;
   entry->body = job.infoMessage;
 
-  if (controlStateChanged || progressVisibilityChanged || (entry->jobExpanded && detailsShapeChanged)) {
+  if (controlStateChanged
+      || progressVisibilityChanged
+      || infoGeometryChanged
+      || (entry->jobExpanded && detailsShapeChanged)) {
     rebuildJobCard(popupId);
     return;
   }
@@ -1350,6 +1320,8 @@ void NotificationToast::rebuildJobCard(std::uint32_t popupId) {
     actualHeight = std::max(actualHeight, state.clipHeight);
     instance->sceneRoot->addChild(std::unique_ptr<Node>(card));
   }
+  if (it->job)
+    it->toastBodyLines = StringUtils::isBlank(it->body) ? 0 : 2;
   if (actualHeight > 0.0F) {
     it->height = actualHeight;
   } else {
@@ -1360,10 +1332,11 @@ void NotificationToast::rebuildJobCard(std::uint32_t popupId) {
     if (hasPlacement(*it) && isBottomStacking()) {
       it->y = std::max(paddingTop(notificationUiScale(m_config)), it->y + previousHeight - it->height);
     }
-    if (hasPlacement(*it) && !canKeepPlacement(*it, popupId)) {
-      it->y = kQueuedY;
-    }
     collapseStack();
+    if (hasPlacement(*it) && it->y + it->height > maxPlacementBottom(it->targetOutput) + 0.5F) {
+      it->y = kQueuedY;
+      collapseStack();
+    }
   }
   for (auto& instance : m_instances) {
     if (index >= instance->cards.size())
@@ -3397,7 +3370,8 @@ InputArea* NotificationToast::buildCard(
 
   const auto bodySplit =
       entry.job ? BodyWithStatusLine{displayBody, {}} : splitBodyStatusLine(displayBody, entry.presentationHints);
-  const bool showMainBody = entry.toastBodyLines > 0 && !StringUtils::isBlank(bodySplit.mainBody);
+  const bool showMainBody =
+      (entry.job.has_value() || entry.toastBodyLines > 0) && !StringUtils::isBlank(bodySplit.mainBody);
   auto body = ui::label({
       .text = bodySplit.mainBody,
       .fontSize = bodyFontSize(scale),
@@ -3428,25 +3402,24 @@ InputArea* NotificationToast::buildCard(
 
     auto controls =
         ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceXs * scale});
-    auto details = ui::button(
-        {.text =
-             i18n::tr(entry.jobExpanded ? "notifications.internal.job-collapse" : "notifications.internal.job-details"),
-         .variant = ButtonVariant::Ghost,
-         .onClick = [this, popupId = entry.notificationId] {
-           if (auto* popup = findEntry(popupId); popup != nullptr) {
-             popup->jobExpanded = !popup->jobExpanded;
-             DeferredCall::callLater([this, alive = std::weak_ptr<bool>(m_alive), popupId] {
-               if (const auto locked = alive.lock(); locked && *locked) {
-                 rebuildJobCard(popupId);
-               }
-             });
-           }
-         }}
+    auto details = nythera::shell::makeJobControlButton(
+        i18n::tr(entry.jobExpanded ? "notifications.internal.job-collapse" : "notifications.internal.job-details"),
+        entry.jobExpanded ? "chevron-up" : "chevron-down", scale
     );
+    details->setOnClick([this, popupId = entry.notificationId] {
+      if (auto* popup = findEntry(popupId); popup != nullptr) {
+        popup->jobExpanded = !popup->jobExpanded;
+        DeferredCall::callLater([this, alive = std::weak_ptr<bool>(m_alive), popupId] {
+          if (const auto locked = alive.lock(); locked && *locked) {
+            rebuildJobCard(popupId);
+          }
+        });
+      }
+    });
     details->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
     *outJobDetails = details.get();
     controls->addChild(std::move(details));
-    auto operationControls = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs * scale});
+    auto operationControls = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
 
     if ((job.capabilities & 2U) != 0) {
       const std::string pauseLabel = job.suspensionPending
@@ -3454,28 +3427,25 @@ InputArea* NotificationToast::buildCard(
                 *job.suspensionPending ? "notifications.internal.job-pausing" : "notifications.internal.job-resuming"
             )
           : i18n::tr(job.suspended ? "notifications.internal.job-resume" : "notifications.internal.job-pause");
-      auto pause = ui::button(
-          {.text = pauseLabel,
-           .variant = ButtonVariant::Secondary,
-           .onClick = [this, id = job.id, suspended = job.suspended] {
-             if (m_jobs != nullptr)
-               m_jobs->request(id, suspended ? JobProgressControl::Resume : JobProgressControl::Suspend);
-           }}
-      );
+      const std::string pauseGlyph =
+          (job.suspensionPending ? !*job.suspensionPending : job.suspended) ? "player-play" : "player-pause";
+      auto pause = nythera::shell::makeJobControlButton(pauseLabel, pauseGlyph, scale);
+      pause->setOnClick([this, id = job.id, suspended = job.suspended] {
+        if (m_jobs != nullptr)
+          m_jobs->request(id, suspended ? JobProgressControl::Resume : JobProgressControl::Suspend);
+      });
       pause->setEnabled(!job.suspensionPending.has_value());
       pause->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
       *outJobPause = pause.get();
       operationControls->addChild(std::move(pause));
     }
     if ((job.capabilities & 1U) != 0) {
-      auto cancel = ui::button(
-          {.text = i18n::tr("notifications.internal.job-cancel"),
-           .variant = ButtonVariant::Destructive,
-           .onClick = [this, id = job.id] {
-             if (m_jobs != nullptr)
-               m_jobs->request(id, JobProgressControl::Cancel);
-           }}
-      );
+      auto cancel =
+          nythera::shell::makeJobControlButton(i18n::tr("notifications.internal.job-cancel"), "x", scale, true);
+      cancel->setOnClick([this, id = job.id] {
+        if (m_jobs != nullptr)
+          m_jobs->request(id, JobProgressControl::Cancel);
+      });
       cancel->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
       operationControls->addChild(std::move(cancel));
     }
