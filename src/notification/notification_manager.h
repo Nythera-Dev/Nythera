@@ -1,7 +1,7 @@
 #pragma once
 
-#include "config/config_types.h"
 #include "config/config_notification_sink.h"
+#include "config/config_types.h"
 #include "core/timer_manager.h"
 #include "notification/notification.h"
 #include "notification/notification_sink.h"
@@ -48,6 +48,16 @@ constexpr std::size_t kMaxNotificationActions = 6;
   return expireTimeout;
 }
 
+struct NotificationPresentationHints {
+  std::string iconTone;
+  std::string statusLineGlyph;
+  std::string statusLineTone;
+  bool compactActions = false;
+  std::unordered_map<std::string, std::string> actionGlyphs;
+
+  bool operator==(const NotificationPresentationHints&) const = default;
+};
+
 struct NotificationRequest {
   uint32_t replacesId = 0;
   std::string appName;
@@ -68,6 +78,7 @@ struct NotificationRequest {
   std::optional<std::string> category = std::nullopt;
   std::optional<std::string> desktopEntry = std::nullopt;
   std::optional<uint32_t> forcedId = std::nullopt;
+  std::optional<NotificationPresentationHints> presentationHints = std::nullopt;
 };
 
 class NotificationManager : public ConfigNotificationSink, public NotificationSink {
@@ -115,6 +126,7 @@ public:
   bool updateBody(uint32_t id, std::string body);
 
   void setActionInvokeCallback(ActionInvokeCallback callback);
+  [[nodiscard]] std::optional<NotificationPresentationHints> presentationHints(uint32_t id) const;
   // Actions on internally generated notifications are handled in-process: there is no D-Bus client
   // to receive ActionInvoked, so routing them to the external callback would signal into the void.
   void setInternalActionCallback(ActionInvokeCallback callback);
@@ -226,6 +238,7 @@ private:
 
   std::deque<Notification> m_notifications;
   std::unordered_map<uint32_t, size_t> m_idToIndex;
+  std::unordered_map<uint32_t, NotificationPresentationHints> m_presentationHints;
   std::unordered_set<uint32_t> m_suppressedIds;
   std::vector<NotificationFilterConfig> m_filters;
   /// Expired notifications with actions: NotificationClosed deferred until dismiss, action, or history removal.

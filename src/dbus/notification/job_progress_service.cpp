@@ -53,6 +53,14 @@ JobProgressService::JobProgressService(SessionBus& bus, JobProgressManager& mana
                         throw sdbus::Error(sdbus::Error::Name{"org.freedesktop.DBus.Error.AccessDenied"}, "invalid job termination");
                       if (!m_manager.finish(id, code, message)) return;
                       const auto* finished = m_manager.find(id);
+                      // The application may already have delivered an actionable completion notification.
+                      const auto suppress = finalHints.find("suppressNotification");
+                      if (suppress != finalHints.end() && suppress->second.containsValueOfType<bool>()
+                          && suppress->second.get<bool>()) {
+                        m_manager.remove(id);
+                        std::erase_if(m_views, [id](const auto& entry) { return entry.first == id; });
+                        return;
+                      }
                       if (finished != nullptr) {
                         const bool cancelled = code == 1;
                         const bool detailedFileOperation = finished->desktopEntry == "org.nythera.FileManager"

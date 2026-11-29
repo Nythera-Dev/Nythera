@@ -1,4 +1,5 @@
 #include "dbus/notification/job_progress_service.h"
+#include "dbus/notification/notification_service.h"
 #include "dbus/session_bus.h"
 #include "notification/notification_manager.h"
 #include "test_isolation.h"
@@ -314,6 +315,17 @@ int main() {
     TEST_CHECK(notifications.history().back().notification.persistInHistory);
     TEST_CHECK(addedNotifications.load() == 4);
 
+    const auto actionable = registerJob(*client1, 1, "org.nythera.FileManager");
+    auto actionView = sdbus::createProxy(*client1, sdbus::ServiceName{kService}, actionable);
+    actionView->callMethod("terminate")
+        .onInterface("org.kde.JobViewV3")
+        .withArguments(
+            std::uint32_t{2}, std::string{"Checksum mismatch"},
+            std::map<std::string, sdbus::Variant>{{"suppressNotification", sdbus::Variant(true)}}
+        );
+    TEST_CHECK(waitFor([&] { return jobs.jobs().empty(); }));
+    TEST_CHECK(addedNotifications.load() == 4);
+
     auto disconnectingClient = clientConnection();
     (void)registerJob(*disconnectingClient, 1);
     TEST_CHECK(waitFor([&] { return jobs.jobs().size() == 1; }));
@@ -328,5 +340,29 @@ int main() {
     TEST_CHECK(waitFor([&] { return jobs.jobs().size() == 1; }));
     restartedService.reset();
     TEST_CHECK(waitFor([&] { return !servicePresent(*inspector); }));
+
+    {
+      const std::map<std::string, sdbus::Variant> hints{
+          {"x-nythera-icon-tone", sdbus::Variant(std::string{"success"})},
+          {"x-nythera-status-line-glyph", sdbus::Variant(std::string{"check"})},
+          {"x-nythera-status-line-tone", sdbus::Variant(std::string{"success"})},
+          {"x-nythera-action-style", sdbus::Variant(std::string{"compact"})},
+          {"x-nythera-action-glyphs", sdbus::Variant(std::vector<std::string>{"open-destination", "folder"})},
+      };
+      const auto id = notification_dbus::ingestNotify(
+          notifications, "Nythera Files", 0, "nythera-glyph:circle-check", "Transfer complete",
+          "2 items copied to /tmp/dest\nChecksums verified (2/2)", {"open-destination", "Open destination"}, hints, -1,
+          ":1.42"
+      );
+      const auto parsed = notifications.presentationHints(id);
+      TEST_CHECK(parsed.has_value());
+      TEST_CHECK(parsed->iconTone == "success");
+      TEST_CHECK(parsed->statusLineGlyph == "check");
+      TEST_CHECK(parsed->statusLineTone == "success");
+      TEST_CHECK(parsed->compactActions);
+      TEST_CHECK(parsed->actionGlyphs.at("open-destination") == "folder");
+      TEST_CHECK(notifications.close(id, CloseReason::ClosedByCall));
+      TEST_CHECK(!notifications.presentationHints(id).has_value());
+    }
   });
 }

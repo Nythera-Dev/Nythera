@@ -1,14 +1,15 @@
 #pragma once
 
 #include "core/timer_manager.h"
-#include "notification/notification.h"
 #include "notification/job_progress.h"
+#include "notification/notification.h"
+#include "notification/notification_manager.h"
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
 #include "system/icon_resolver.h"
 
-#include <memory>
 #include <functional>
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -50,7 +51,9 @@ public:
       NotificationManager* notifications, RenderContext* renderContext, HttpClient* httpClient = nullptr,
       JobProgressManager* jobs = nullptr
   );
-  void setContentInterceptor(std::function<bool(const Notification&, NotificationEvent)> callback) { m_interceptor = std::move(callback); }
+  void setContentInterceptor(std::function<bool(const Notification&, NotificationEvent)> callback) {
+    m_interceptor = std::move(callback);
+  }
   void onConfigReload();
   void onOutputChange();
   void hideDndSuppressed();
@@ -92,6 +95,7 @@ private:
     Timer exitFallbackTimer;
     std::optional<JobProgress> job;
     bool jobExpanded = false;
+    NotificationPresentationHints presentationHints;
   };
 
   // Per-output instance (each has its own surface, scene, animations)
@@ -173,8 +177,7 @@ private:
       ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput,
       Button** outJobDetails, Button** outJobPause, Label** outJobProgress, Label** outJobTitle, Label** outJobInfo,
       Label** outJobEta, Graph** outJobSpeedGraph, std::vector<Label*>* outJobSpeedAxisLabels,
-      std::vector<Label*>* outJobSpeedSummaryLabels,
-      std::vector<Label*>* outJobDetailValues
+      std::vector<Label*>* outJobSpeedSummaryLabels, std::vector<Label*>* outJobDetailValues
   );
   void applyCardReveal(Instance::CardState& cs, float reveal, float y, float cardHeight) const;
   [[nodiscard]] float cardReveal(const Instance::CardState& cs, float cardHeight) const;
@@ -250,6 +253,7 @@ private:
   std::string m_lastPosition;
   std::string m_lastLayer;
   std::vector<std::string> m_lastMonitorSelectors;
+  std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
   bool m_followFocusedOutput = false;
   wl_output* m_focusedOutput = nullptr;
 };

@@ -329,6 +329,11 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       auto& n = m_notifications[it->second];
 
       // Check if anything changed to avoid duplicate events
+      const auto prevHints = m_presentationHints.find(n.id);
+      const bool hintsChanged = (prevHints != m_presentationHints.end()) != request.presentationHints.has_value()
+          || (prevHints != m_presentationHints.end()
+              && request.presentationHints.has_value()
+              && prevHints->second != *request.presentationHints);
       const bool changed =
           (n.appName != appName
            || n.summary != summary
@@ -343,7 +348,13 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
            || n.icon != icon
            || n.imageData != imageData
            || n.category != category
-           || n.desktopEntry != desktopEntry);
+           || n.desktopEntry != desktopEntry
+           || hintsChanged);
+      if (request.presentationHints.has_value()) {
+        m_presentationHints[n.id] = std::move(*request.presentationHints);
+      } else {
+        m_presentationHints.erase(n.id);
+      }
       // Identical replacements emit no update event, so a presentation holding
       // expiry would otherwise have no opportunity to pause the new deadline.
       const bool preservePausedExpiry = !changed && n.timeout != 0 && !n.expiryTime.has_value();
@@ -431,6 +442,9 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       }
   );
   m_idToIndex.emplace(id, m_notifications.size() - 1);
+  if (request.presentationHints.has_value()) {
+    m_presentationHints[id] = std::move(*request.presentationHints);
+  }
 
   const auto& n = m_notifications.back();
   logNotification(n, "added");
@@ -679,6 +693,7 @@ bool NotificationManager::close(uint32_t id, CloseReason reason) {
 
   m_notifications.erase(m_notifications.begin() + static_cast<std::ptrdiff_t>(index));
   m_idToIndex.erase(it);
+  m_presentationHints.erase(id);
 
   for (size_t i = index; i < m_notifications.size(); ++i) {
     m_idToIndex[m_notifications[i].id] = i;
@@ -745,6 +760,13 @@ void NotificationManager::clearHistory() {
   ++m_changeSerial;
   markNotificationHistorySeen();
   schedulePersistHistory();
+}
+
+std::optional<NotificationPresentationHints> NotificationManager::presentationHints(uint32_t id) const {
+  if (const auto it = m_presentationHints.find(id); it != m_presentationHints.end()) {
+    return it->second;
+  }
+  return std::nullopt;
 }
 
 std::vector<uint32_t> NotificationManager::expiredIds() const {

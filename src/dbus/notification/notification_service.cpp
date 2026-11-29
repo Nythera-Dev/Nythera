@@ -289,7 +289,12 @@ namespace notification_dbus {
       }
     }
     if (auto it = hints.find("x-kde-eventId"); it != hints.end()) {
-      try { const auto event = it->second.get<std::string>(); if (event == "callReceived") return event; } catch (...) {}
+      try {
+        const auto event = it->second.get<std::string>();
+        if (event == "callReceived")
+          return event;
+      } catch (...) {
+      }
     }
     return std::nullopt;
   }
@@ -417,6 +422,53 @@ namespace notification_dbus {
     return std::nullopt;
   }
 
+  std::optional<NotificationPresentationHints>
+  notifyPresentationHintsFromHints(const std::map<std::string, sdbus::Variant>& hints) {
+    NotificationPresentationHints parsed;
+    bool hasAny = false;
+    const auto readStr = [&](const char* key) -> std::string {
+      if (const auto it = hints.find(key); it != hints.end()) {
+        try {
+          return StringUtils::trim(StringUtils::truncateUtf8(it->second.get<std::string>(), kMaxStringLen));
+        } catch (...) {
+        }
+      }
+      return {};
+    };
+    if (auto iconTone = readStr("x-nythera-icon-tone"); !iconTone.empty()) {
+      parsed.iconTone = std::move(iconTone);
+      hasAny = true;
+    }
+    if (auto glyph = readStr("x-nythera-status-line-glyph"); !glyph.empty()) {
+      parsed.statusLineGlyph = std::move(glyph);
+      hasAny = true;
+    }
+    if (auto tone = readStr("x-nythera-status-line-tone"); !tone.empty()) {
+      parsed.statusLineTone = std::move(tone);
+      hasAny = true;
+    }
+    if (readStr("x-nythera-action-style") == "compact") {
+      parsed.compactActions = true;
+      hasAny = true;
+    }
+    if (const auto it = hints.find("x-nythera-action-glyphs"); it != hints.end()) {
+      try {
+        const auto pairs = it->second.get<std::vector<std::string>>();
+        const std::size_t limit = std::min(pairs.size(), kMaxNotificationActions * 2);
+        for (std::size_t i = 0; i + 1 < limit; i += 2) {
+          const auto key = StringUtils::trim(StringUtils::truncateUtf8(pairs[i], kMaxStringLen));
+          const auto glyph = StringUtils::trim(StringUtils::truncateUtf8(pairs[i + 1], kMaxStringLen));
+          if (!key.empty() && !glyph.empty()) {
+            parsed.actionGlyphs[key] = glyph;
+            hasAny = true;
+          }
+        }
+      } catch (...) {
+      }
+    }
+    return hasAny ? std::optional<NotificationPresentationHints>{std::move(parsed)} : std::nullopt;
+  }
+
   uint32_t ingestNotify(
       NotificationManager& manager, const std::string& app_name, uint32_t replaces_id, const std::string& app_icon,
       const std::string& summary, const std::string& body, const std::vector<std::string>& actions,
@@ -441,6 +493,7 @@ namespace notification_dbus {
             .imageData = notifyImageDataFromHints(hints),
             .category = notifyCategoryFromHints(hints),
             .desktopEntry = notifyDesktopEntryFromHints(hints),
+            .presentationHints = notifyPresentationHintsFromHints(hints),
         }
     );
   }

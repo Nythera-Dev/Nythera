@@ -32,12 +32,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <iomanip>
 #include <limits>
+#include <linux/input-event-codes.h>
 #include <numeric>
 #include <sstream>
-#include <filesystem>
-#include <linux/input-event-codes.h>
 #include <unistd.h>
 #include <vector>
 
@@ -340,12 +340,127 @@ namespace {
 
   bool shouldShowCloseButton() { return Style::closeButtonsEnabled(); }
 
-  std::unique_ptr<Button> makeNotificationActionButton(std::string_view label, float scale) {
+  std::unique_ptr<Button> makeNotificationActionButton(
+      std::string_view actionKey, std::string_view label, float scale, const NotificationPresentationHints& hints
+  ) {
+    if (hints.compactActions) {
+      std::string glyph;
+      if (const auto it = hints.actionGlyphs.find(std::string(actionKey)); it != hints.actionGlyphs.end()) {
+        glyph = it->second;
+      }
+      return ui::button({
+          .text = std::string(label),
+          .glyph = std::move(glyph),
+          .fontSize = Style::fontSizeCaption * scale,
+          .glyphSize = Style::fontSizeCaption * scale,
+          .paddingV = 2.0F * scale,
+          .paddingH = 0.0F,
+          .radius = 0.0F,
+          .configure = [](Button& button) {
+            button.setMinHeight(0.0F);
+            button.setCustomPalette(
+                Button::ButtonPalette{
+                    .borderWidth = 0.0F,
+                    .normal =
+                        {
+                            .bg = clearColorSpec(),
+                            .border = clearColorSpec(),
+                            .label = colorSpecFromRole(ColorRole::OnSurface),
+                        },
+                    .hover =
+                        {
+                            .bg = clearColorSpec(),
+                            .border = clearColorSpec(),
+                            .label = colorSpecFromRole(ColorRole::Primary),
+                        },
+                    .pressed =
+                        {
+                            .bg = clearColorSpec(),
+                            .border = clearColorSpec(),
+                            .label = colorSpecFromRole(ColorRole::Primary),
+                        },
+                    .disabled =
+                        {
+                            .bg = clearColorSpec(),
+                            .border = clearColorSpec(),
+                            .label = colorSpecFromRole(ColorRole::OnSurface, 0.55F),
+                        },
+                    .selected = std::nullopt,
+                }
+            );
+          },
+      });
+    }
     return ui::button({
         .text = std::string(label),
         .fontSize = Style::fontSizeCaption * scale,
         .variant = ButtonVariant::Default,
     });
+  }
+
+  struct BodyWithStatusLine {
+    std::string mainBody;
+    std::string statusLine;
+  };
+
+  BodyWithStatusLine splitBodyStatusLine(std::string_view displayBody, const NotificationPresentationHints& hints) {
+    if (hints.statusLineGlyph.empty() && hints.statusLineTone.empty()) {
+      return {std::string(displayBody), {}};
+    }
+    const auto newline = displayBody.rfind('\n');
+    if (newline == std::string_view::npos) {
+      return {std::string(displayBody), {}};
+    }
+    auto mainPart = StringUtils::trimRightView(displayBody.substr(0, newline));
+    auto statusPart = StringUtils::trim(displayBody.substr(newline + 1));
+    if (statusPart.empty()) {
+      return {std::string(displayBody), {}};
+    }
+    return {std::string(mainPart), std::move(statusPart)};
+  }
+
+  ColorSpec presentationToneColor(std::string_view tone) {
+    if (tone == "success") {
+      return fixedColorSpec(isResolvedLightTheme() ? hex("#16803C") : hex("#4ADE80"));
+    }
+    if (tone == "error") {
+      return colorSpecFromRole(ColorRole::Error);
+    }
+    return colorSpecFromRole(ColorRole::OnSurfaceVariant);
+  }
+
+  std::unique_ptr<Flex>
+  makeStatusLineRow(std::string_view text, const NotificationPresentationHints& hints, float maxWidth, float scale) {
+    const float glyphSize = bodyFontSize(scale);
+    const float gap = Style::spaceXs * scale;
+    const ColorSpec toneColor = presentationToneColor(hints.statusLineTone);
+    auto row = ui::row({
+        .align = FlexAlign::Center,
+        .gap = gap,
+        .padding = 0.0F,
+        .width = maxWidth,
+        .configure = [scale](Flex& r) { r.setPadding(Style::spaceXs * 0.5F * scale, 0.0F, 0.0F, 0.0F); },
+    });
+    const bool hasGlyph = !hints.statusLineGlyph.empty();
+    if (hasGlyph) {
+      row->addChild(
+          ui::glyph({
+              .glyph = hints.statusLineGlyph,
+              .glyphSize = glyphSize,
+              .color = toneColor,
+          })
+      );
+    }
+    row->addChild(
+        ui::label({
+            .text = std::string(text),
+            .fontSize = bodyFontSize(scale),
+            .color = toneColor,
+            .maxWidth = hasGlyph ? std::max(0.0F, maxWidth - glyphSize - gap) : maxWidth,
+            .maxLines = 1,
+        })
+    );
+    return row;
   }
 
   std::string formatJobBytes(std::uint64_t bytes) {
@@ -356,7 +471,8 @@ namespace {
       value /= 1024.0;
       ++unit;
     }
-    if (unit == 0) return std::to_string(bytes) + " B";
+    if (unit == 0)
+      return std::to_string(bytes) + " B";
     std::ostringstream formatted;
     formatted << std::fixed << std::setprecision(1) << value << ' ' << units[unit];
     return formatted.str();
@@ -366,16 +482,20 @@ namespace {
     const auto hours = seconds / 3600;
     const auto minutes = (seconds % 3600) / 60;
     const auto remainder = seconds % 60;
-    if (hours > 0) return std::to_string(hours) + "h " + std::to_string(minutes) + "m";
-    if (minutes > 0) return std::to_string(minutes) + "m " + std::to_string(remainder) + "s";
+    if (hours > 0)
+      return std::to_string(hours) + "h " + std::to_string(minutes) + "m";
+    if (minutes > 0)
+      return std::to_string(minutes) + "m " + std::to_string(remainder) + "s";
     return std::to_string(remainder) + "s";
   }
 
   std::string jobProgressDescription(const JobProgress& job) {
     std::string status = job.suspended ? i18n::tr("notifications.internal.job-paused")
-        : i18n::tr("notifications.internal.job-in-progress");
-    if (job.suspensionPending) status = i18n::tr(*job.suspensionPending
-            ? "notifications.internal.job-pausing" : "notifications.internal.job-resuming");
+                                       : i18n::tr("notifications.internal.job-in-progress");
+    if (job.suspensionPending)
+      status = i18n::tr(
+          *job.suspensionPending ? "notifications.internal.job-pausing" : "notifications.internal.job-resuming"
+      );
     if (const auto fraction = job.fraction())
       status += " · " + std::to_string(static_cast<unsigned>(std::lround(*fraction * 100.0F))) + "%";
     return status;
@@ -387,7 +507,8 @@ namespace {
   }
 
   std::string averageJobSpeedDescription(const JobProgress& job) {
-    if (job.speedHistory.empty()) return {};
+    if (job.speedHistory.empty())
+      return {};
     const long double sum = std::accumulate(job.speedHistory.begin(), job.speedHistory.end(), 0.0L);
     const auto average = static_cast<std::uint64_t>(sum / static_cast<long double>(job.speedHistory.size()));
     return i18n::tr("notifications.internal.job-average-speed") + " " + formatJobBytes(average) + "/s";
@@ -395,7 +516,8 @@ namespace {
 
   std::string currentJobSpeedDescription(const JobProgress& job) {
     const auto speed = job.currentSpeed();
-    if (!speed) return {};
+    if (!speed)
+      return {};
     return i18n::tr("notifications.internal.job-speed") + " " + formatJobBytes(*speed) + "/s";
   }
 
@@ -408,43 +530,43 @@ namespace {
   std::vector<JobDetailRow> jobDetailRows(const JobProgress& job, bool chartVisible) {
     std::vector<JobDetailRow> rows;
     const auto add = [&rows](bool statistics, std::string label, std::string value) {
-      if (!value.empty()) rows.push_back({statistics, std::move(label), std::move(value)});
+      if (!value.empty())
+        rows.push_back({statistics, std::move(label), std::move(value)});
     };
-    add(false, job.descriptionLabel1, job.descriptionValue1);
     add(false, job.descriptionLabel2, job.descriptionValue2);
     if (!job.destination.empty() && job.descriptionLabel2.empty())
       add(false, i18n::tr("notifications.internal.job-destination"), job.destination);
-    if (job.processedBytes || job.totalBytes)
-      add(false, i18n::tr("notifications.internal.job-bytes"),
-          (job.processedBytes ? formatJobBytes(*job.processedBytes) : "—") + std::string(" / ")
-              + (job.totalBytes ? formatJobBytes(*job.totalBytes) : "—"));
     if (const auto speed = job.currentSpeed(); speed && !chartVisible)
       add(false, i18n::tr("notifications.internal.job-speed"), formatJobBytes(*speed) + "/s");
-    if (job.processedFiles || job.totalFiles)
-      add(true, i18n::tr("notifications.internal.job-files"), std::to_string(job.processedFiles.value_or(0))
-          + " / " + std::to_string(job.totalFiles.value_or(0)));
     if (job.processedDirectories || job.totalDirectories)
       add(true, i18n::tr("notifications.internal.job-directories"),
-          std::to_string(job.processedDirectories.value_or(0)) + " / " + std::to_string(job.totalDirectories.value_or(0)));
-    if (job.elapsedTime) add(true, i18n::tr("notifications.internal.job-elapsed"), formatJobDuration(*job.elapsedTime));
+          std::to_string(job.processedDirectories.value_or(0))
+              + " / "
+              + std::to_string(job.totalDirectories.value_or(0)));
+    if (job.elapsedTime)
+      add(true, i18n::tr("notifications.internal.job-elapsed"), formatJobDuration(*job.elapsedTime));
     return rows;
   }
 
   std::uint64_t speedChartMaximum(const JobProgress& job) {
-    if (job.speedHistory.empty()) return 1;
+    if (job.speedHistory.empty())
+      return 1;
     const auto peak = *std::ranges::max_element(job.speedHistory);
-    if (peak == 0) return 1;
+    if (peak == 0)
+      return 1;
     const double magnitude = std::pow(10.0, std::floor(std::log10(static_cast<double>(peak))));
     const double scaled = static_cast<double>(peak) / magnitude;
     const double factor = scaled <= 1.0 ? 1.0 : scaled <= 2.0 ? 2.0 : scaled <= 5.0 ? 5.0 : 10.0;
     const double rounded = factor * magnitude;
-    if (rounded >= static_cast<double>(std::numeric_limits<std::uint64_t>::max())) return peak;
+    if (rounded >= static_cast<double>(std::numeric_limits<std::uint64_t>::max()))
+      return peak;
     return std::max(peak, static_cast<std::uint64_t>(rounded));
   }
 
   std::vector<float> normalizedSpeedHistory(const JobProgress& job) {
     std::vector<float> samples;
-    if (job.speedHistory.empty()) return samples;
+    if (job.speedHistory.empty())
+      return samples;
     const auto scale = speedChartMaximum(job);
     samples.reserve(job.speedHistory.size());
     for (const auto sample : job.speedHistory)
@@ -468,8 +590,9 @@ namespace {
     return displayDurationMs >= 0 || urgency == Urgency::Critical;
   }
 
-  std::vector<std::unique_ptr<Button>>
-  collectNotificationActionButtons(const std::vector<std::string>& actions, float scale) {
+  std::vector<std::unique_ptr<Button>> collectNotificationActionButtons(
+      const std::vector<std::string>& actions, float scale, const NotificationPresentationHints& hints
+  ) {
     std::vector<std::unique_ptr<Button>> buttons;
     const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
     for (std::size_t i = 0; i + 1 < limit; i += 2) {
@@ -481,20 +604,33 @@ namespace {
       if (StringUtils::isBlank(actionLabel)) {
         actionLabel = fallbackActionLabel();
       }
-      buttons.push_back(makeNotificationActionButton(actionLabel, scale));
+      buttons.push_back(makeNotificationActionButton(actionKey, actionLabel, scale, hints));
     }
     return buttons;
   }
 
   float layoutNotificationActionsRow(
-      Renderer& renderer, Flex& container, std::vector<std::unique_ptr<Button>>& buttons, float scale, float width
+      Renderer& renderer, Flex& container, std::vector<std::unique_ptr<Button>>& buttons, float scale, float width,
+      bool compact = false
   ) {
+    const float maxRowWidth = notificationTextMaxWidth(scale, width, true);
+    if (compact) {
+      container.setDirection(FlexDirection::Horizontal);
+      container.setWrap(true);
+      container.setAlign(FlexAlign::Center);
+      container.setJustify(FlexJustify::Start);
+      container.setGap(actionGap(scale));
+      for (auto& btn : buttons) {
+        container.addChild(std::move(btn));
+      }
+      container.setSize(maxRowWidth, 0.0F);
+      container.layout(renderer);
+      return container.height() + actionRowGap(scale);
+    }
     container.setDirection(FlexDirection::Vertical);
     container.setAlign(FlexAlign::Stretch);
     container.setJustify(FlexJustify::Start);
     container.setGap(actionGap(scale));
-
-    const float maxRowWidth = notificationTextMaxWidth(scale, width, true);
 
     auto rows = wrapButtonsIntoRows(renderer, buttons, maxRowWidth, actionGap(scale));
     populateRowContainer(container, std::move(rows), maxRowWidth, actionGap(scale));
@@ -507,7 +643,7 @@ namespace {
   float measureToastCardHeight(
       Renderer& renderer, const ConfigService* config, std::string_view appName, std::string_view summary,
       std::string_view body, const std::vector<std::string>& actions, Urgency urgency, int displayDurationMs,
-      int summaryLines, int bodyLines, float scale
+      int summaryLines, int bodyLines, float scale, const NotificationPresentationHints& hints = {}
   ) {
     const float width = notificationWidth(config);
     const float cardW = cardWidth(scale, width);
@@ -564,24 +700,34 @@ namespace {
     );
 
     if (bodyLines > 0 && !StringUtils::isBlank(body)) {
-      textColumn->addChild(
-          ui::label({
-              .text = StringUtils::trimLeadingBlankLines(body),
-              .fontSize = bodyFontSize(scale),
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .maxWidth = textMaxWidth,
-              .maxLines = std::max(1, bodyLines),
-          })
-      );
+      const auto split = splitBodyStatusLine(StringUtils::trimLeadingBlankLines(body), hints);
+      if (!split.mainBody.empty()) {
+        textColumn->addChild(
+            ui::label({
+                .text = split.mainBody,
+                .fontSize = bodyFontSize(scale),
+                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                .maxWidth = textMaxWidth,
+                .maxLines = std::max(1, bodyLines),
+            })
+        );
+      }
+      if (!split.statusLine.empty()) {
+        textColumn->addChild(makeStatusLineRow(split.statusLine, hints, textMaxWidth, scale));
+      }
     }
 
-    auto buttons = shouldShowNotificationActions(config) ? collectNotificationActionButtons(actions, scale)
+    auto buttons = shouldShowNotificationActions(config) ? collectNotificationActionButtons(actions, scale, hints)
                                                          : std::vector<std::unique_ptr<Button>>{};
     if (!buttons.empty()) {
       auto actionsRow = ui::column({
-          .padding = Style::spaceXs * scale,
+          .padding = hints.compactActions ? 0.0F : Style::spaceXs * scale,
+          .configure = [compact = hints.compactActions, scale](Flex& row) {
+            if (compact)
+              row.setPadding(Style::spaceXs * scale, 0.0F, 0.0F, 0.0F);
+          },
       });
-      layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width);
+      layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width, hints.compactActions);
       textColumn->addChild(std::move(actionsRow));
     }
 
@@ -662,7 +808,10 @@ namespace {
 NotificationToast::NotificationToast() = default;
 
 NotificationToast::~NotificationToast() {
-  if (m_jobs != nullptr) m_jobs->setCallback(nullptr, nullptr);
+  if (m_alive)
+    *m_alive = false;
+  if (m_jobs != nullptr)
+    m_jobs->setCallback(nullptr, nullptr);
   if (m_notifications != nullptr && m_callbackToken >= 0) {
     m_notifications->removeEventCallback(m_callbackToken);
   }
@@ -680,7 +829,8 @@ void NotificationToast::initialize(
   m_renderContext = renderContext;
   m_httpClient = httpClient;
   m_jobs = jobs;
-  if (m_jobs != nullptr) m_jobs->setCallback(&NotificationToast::jobProgressCallback, this);
+  if (m_jobs != nullptr)
+    m_jobs->setCallback(&NotificationToast::jobProgressCallback, this);
 
   m_callbackToken = m_notifications->addEventCallback([this](const Notification& n, NotificationEvent event) {
     onNotificationEvent(n, event);
@@ -790,7 +940,8 @@ void NotificationToast::requestRedraw() {
 
 void NotificationToast::onNotificationEvent(const Notification& n, NotificationEvent event) {
   const bool dnd = m_notifications && m_notifications->doNotDisturb() && n.dndPolicy == NotificationDndPolicy::Respect;
-  if ((!dnd || event == NotificationEvent::Closed) && m_interceptor && m_interceptor(n,event)) return;
+  if ((!dnd || event == NotificationEvent::Closed) && m_interceptor && m_interceptor(n, event))
+    return;
   switch (event) {
   case NotificationEvent::Added:
     if (m_notifications != nullptr
@@ -810,8 +961,13 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
     }
     for (std::size_t i = 0; i < m_entries.size(); ++i) {
       if (m_entries[i].notificationId == n.id && !m_entries[i].exiting) {
-        const bool contentChanged =
-            m_entries[i].appName != n.appName || m_entries[i].summary != n.summary || m_entries[i].body != n.body;
+        const auto nextHints = m_notifications != nullptr
+            ? m_notifications->presentationHints(n.id).value_or(NotificationPresentationHints{})
+            : NotificationPresentationHints{};
+        const bool contentChanged = m_entries[i].appName != n.appName
+            || m_entries[i].summary != n.summary
+            || m_entries[i].body != n.body
+            || m_entries[i].presentationHints != nextHints;
         const bool actionSetChanged = (m_entries[i].actions != n.actions) || (m_entries[i].icon != n.icon);
         const bool imageDataChanged = (m_entries[i].imageData != n.imageData);
         const float previousHeight = m_entries[i].height;
@@ -824,6 +980,7 @@ void NotificationToast::onNotificationEvent(const Notification& n, NotificationE
         m_entries[i].icon = n.icon;
         m_entries[i].imageData = n.imageData;
         m_entries[i].dndPolicy = n.dndPolicy;
+        m_entries[i].presentationHints = nextHints;
         refreshEntryGeometry(m_entries[i]);
         m_entries[i].rawTimeoutMs = n.timeout;
         const bool layoutChanged = contentChanged
@@ -1023,15 +1180,18 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
     }
     return;
   }
-  if (event != JobProgressEvent::Updated || m_dismissedJobIds.contains(job.id)) return;
+  if (event != JobProgressEvent::Updated || m_dismissedJobIds.contains(job.id))
+    return;
 
   if (mapped == m_jobPopupIds.end()) {
     auto isUsed = [this](std::uint32_t id) {
-      if (findEntry(id) != nullptr) return true;
+      if (findEntry(id) != nullptr)
+        return true;
       return m_notifications != nullptr
           && std::ranges::any_of(m_notifications->all(), [id](const Notification& n) { return n.id == id; });
     };
-    while (m_nextJobPopupId == 0 || isUsed(m_nextJobPopupId)) --m_nextJobPopupId;
+    while (m_nextJobPopupId == 0 || isUsed(m_nextJobPopupId))
+      --m_nextJobPopupId;
     mapped = m_jobPopupIds.emplace(job.id, m_nextJobPopupId--).first;
     Notification notification{};
     notification.id = mapped->second;
@@ -1043,56 +1203,71 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
     notification.urgency = Urgency::Normal;
     notification.receivedTime = Clock::now();
     addPopup(notification);
-    if (auto* entry = findEntry(notification.id); entry != nullptr) entry->job = job;
+    if (auto* entry = findEntry(notification.id); entry != nullptr)
+      entry->job = job;
     requestLayout();
     return;
   }
 
   const auto popupId = mapped->second;
   PopupEntry* entry = findEntry(popupId);
-  if (entry == nullptr || entry->exiting) return;
+  if (entry == nullptr || entry->exiting)
+    return;
   const auto previous = entry->job;
   const auto title = job.title.empty() ? job.desktopEntry : job.title;
   const bool primaryChanged = entry->summary != title || entry->body != job.infoMessage;
   const auto progress = job.fraction();
   const bool progressVisibilityChanged = (previous && previous->fraction().has_value()) != progress.has_value();
-  const bool controlStateChanged = !previous || previous->suspended != job.suspended
-      || previous->suspensionPending != job.suspensionPending || previous->capabilities != job.capabilities;
+  const bool controlStateChanged = !previous
+      || previous->suspended != job.suspended
+      || previous->suspensionPending != job.suspensionPending
+      || previous->capabilities != job.capabilities;
   const bool chartVisible = entry->jobExpanded && job.speedHistory.size() >= 2;
   const bool previousChartVisible = entry->jobExpanded && previous && previous->speedHistory.size() >= 2;
   const auto previousDetails = previous ? jobDetailRows(*previous, previousChartVisible) : std::vector<JobDetailRow>{};
   const auto nextDetails = jobDetailRows(job, chartVisible);
   const bool detailsShapeChanged = previousDetails.size() != nextDetails.size()
       || !std::equal(previousDetails.begin(), previousDetails.end(), nextDetails.begin(), nextDetails.end(),
-          [](const JobDetailRow& lhs, const JobDetailRow& rhs) {
-            return lhs.statistics == rhs.statistics && lhs.label == rhs.label;
-          });
-  const bool pathValuesChanged = previous && (previous->descriptionValue1 != job.descriptionValue1
-      || previous->descriptionValue2 != job.descriptionValue2 || previous->destination != job.destination);
-  const bool detailsChanged = !previous || previous->processedBytes != job.processedBytes || previous->totalBytes != job.totalBytes
-      || previous->speed != job.speed || previous->displaySpeed != job.displaySpeed || previous->etaSpeed != job.etaSpeed
+                     [](const JobDetailRow& lhs, const JobDetailRow& rhs) {
+                       return lhs.statistics == rhs.statistics && lhs.label == rhs.label;
+                     });
+  const bool detailsChanged = !previous
+      || previous->processedBytes != job.processedBytes
+      || previous->totalBytes != job.totalBytes
+      || previous->speed != job.speed
+      || previous->displaySpeed != job.displaySpeed
+      || previous->etaSpeed != job.etaSpeed
       || previous->elapsedTime != job.elapsedTime
-      || previous->processedFiles != job.processedFiles || previous->totalFiles != job.totalFiles
-      || previous->processedDirectories != job.processedDirectories || previous->totalDirectories != job.totalDirectories
-      || previous->processedItems != job.processedItems || previous->totalItems != job.totalItems
-      || previous->descriptionValue1 != job.descriptionValue1 || previous->descriptionValue2 != job.descriptionValue2
+      || previous->processedFiles != job.processedFiles
+      || previous->totalFiles != job.totalFiles
+      || previous->processedDirectories != job.processedDirectories
+      || previous->totalDirectories != job.totalDirectories
+      || previous->processedItems != job.processedItems
+      || previous->totalItems != job.totalItems
+      || previous->descriptionValue1 != job.descriptionValue1
+      || previous->descriptionValue2 != job.descriptionValue2
       || previous->destination != job.destination;
   entry->job = job;
   entry->summary = title;
   entry->body = job.infoMessage;
 
-  if (controlStateChanged
-      || progressVisibilityChanged
-      || (entry->jobExpanded && (detailsShapeChanged || pathValuesChanged))) {
+  if (controlStateChanged || progressVisibilityChanged || (entry->jobExpanded && detailsShapeChanged)) {
     rebuildJobCard(popupId);
     return;
   }
   if (primaryChanged) {
+    const bool showInfo = !StringUtils::isBlank(entry->body);
     for (auto& instance : m_instances) {
       if (auto* state = findCardState(*instance, popupId); state != nullptr) {
-        if (state->jobTitleLabel != nullptr) state->jobTitleLabel->setText(entry->summary);
-        if (state->jobInfoLabel != nullptr) state->jobInfoLabel->setText(entry->body);
-        if (instance->surface != nullptr) instance->surface->requestLayout();
+        if (state->jobTitleLabel != nullptr)
+          state->jobTitleLabel->setText(entry->summary);
+        if (state->jobInfoLabel != nullptr) {
+          state->jobInfoLabel->setText(entry->body);
+          state->jobInfoLabel->setVisible(showInfo);
+          state->jobInfoLabel->setParticipatesInLayout(showInfo);
+        }
+        if (instance->surface != nullptr)
+          instance->surface->requestLayout();
       }
     }
   }
@@ -1101,7 +1276,8 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
       if (auto* state = findCardState(*instance, popupId); state != nullptr) {
         for (std::size_t index = 0; index < nextDetails.size() && index < state->jobDetailValues.size(); ++index)
           state->jobDetailValues[index]->setText(nextDetails[index].value);
-        if (instance->surface != nullptr) instance->surface->requestRedraw();
+        if (instance->surface != nullptr)
+          instance->surface->requestLayout();
       }
     }
   }
@@ -1112,7 +1288,8 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
       if (state->jobProgressLabel != nullptr) {
         state->jobProgressLabel->setText(jobProgressDescription(job));
       }
-      if (state->jobEtaLabel != nullptr) state->jobEtaLabel->setText(jobEtaDescription(job));
+      if (state->jobEtaLabel != nullptr)
+        state->jobEtaLabel->setText(jobEtaDescription(job));
       if (state->jobSpeedGraph != nullptr) {
         if (!previous || previous->speedHistory != job.speedHistory) {
           state->jobSpeedGraph->setValues(normalizedSpeedHistory(job));
@@ -1120,8 +1297,9 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
           constexpr std::array<double, 5> kTicks{1.0, 0.75, 0.5, 0.25, 0.0};
           for (std::size_t index = 0; index < kTicks.size() && index < state->jobSpeedAxisLabels.size(); ++index) {
             const auto value = static_cast<std::uint64_t>(static_cast<double>(maximum) * kTicks[index]);
-            state->jobSpeedAxisLabels[index]->setText(index == 0 || value > 0
-                    ? formatJobBytes(value) + "/s" : std::string{});
+            state->jobSpeedAxisLabels[index]->setText(
+                index == 0 || value > 0 ? formatJobBytes(value) + "/s" : std::string{}
+            );
           }
         }
         if (state->jobSpeedSummaryLabels.size() >= 2) {
@@ -1129,55 +1307,84 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
           state->jobSpeedSummaryLabels[1]->setText(averageJobSpeedDescription(job));
         }
       }
-      if (instance->surface != nullptr) instance->surface->requestLayout();
+      if (instance->surface != nullptr)
+        instance->surface->requestLayout();
     }
   }
 }
 
 void NotificationToast::rebuildJobCard(std::uint32_t popupId) {
   const auto it = std::ranges::find(m_entries, popupId, &PopupEntry::notificationId);
-  if (it == m_entries.end()) return;
+  if (it == m_entries.end())
+    return;
   const auto index = static_cast<std::size_t>(std::distance(m_entries.begin(), it));
   const float previousHeight = it->height;
   float actualHeight = 0.0F;
   for (auto& instance : m_instances) {
-    if (index >= instance->cards.size()) continue;
+    if (index >= instance->cards.size())
+      continue;
     auto& state = instance->cards[index];
-    if (state.countdownAnimId != 0) instance->animations.cancel(state.countdownAnimId);
-    if (state.entryAnimId != 0) instance->animations.cancel(state.entryAnimId);
-    if (state.slideAnimId != 0) instance->animations.cancel(state.slideAnimId);
-    if (state.exitAnimId != 0) instance->animations.cancel(state.exitAnimId);
-    if (state.cardNode != nullptr) instance->sceneRoot->removeChild(state.cardNode);
+    if (state.countdownAnimId != 0)
+      instance->animations.cancel(state.countdownAnimId);
+    if (state.entryAnimId != 0)
+      instance->animations.cancel(state.entryAnimId);
+    if (state.slideAnimId != 0)
+      instance->animations.cancel(state.slideAnimId);
+    if (state.exitAnimId != 0)
+      instance->animations.cancel(state.exitAnimId);
+    if (state.cardNode != nullptr)
+      instance->sceneRoot->removeChild(state.cardNode);
     state = {};
-    if (!entryTargetsOutput(*it, instance->output) || !hasPlacement(*it)
-        || !fitsOnSurface(*it, static_cast<float>(instance->surface->height()))) continue;
-    InputArea* card = buildCard(*instance, *it, &state.cardContent, &state.cardForeground, &state.progressBar,
-        &state.actionsRowNode, &state.inlineReplyRowNode, &state.inlineReplyInput,
-        &state.jobDetailsButton, &state.jobPauseButton, &state.jobProgressLabel, &state.jobTitleLabel, &state.jobInfoLabel,
-        &state.jobEtaLabel, &state.jobSpeedGraph, &state.jobSpeedAxisLabels, &state.jobSpeedSummaryLabels,
-        &state.jobDetailValues);
+    if (!entryTargetsOutput(*it, instance->output)
+        || !hasPlacement(*it)
+        || !fitsOnSurface(*it, static_cast<float>(instance->surface->height())))
+      continue;
+    InputArea* card = buildCard(
+        *instance, *it, &state.cardContent, &state.cardForeground, &state.progressBar, &state.actionsRowNode,
+        &state.inlineReplyRowNode, &state.inlineReplyInput, &state.jobDetailsButton, &state.jobPauseButton,
+        &state.jobProgressLabel, &state.jobTitleLabel, &state.jobInfoLabel, &state.jobEtaLabel, &state.jobSpeedGraph,
+        &state.jobSpeedAxisLabels, &state.jobSpeedSummaryLabels, &state.jobDetailValues
+    );
     state.cardNode = card;
     state.clipHeight = card->height();
     actualHeight = std::max(actualHeight, state.clipHeight);
-    applyCardReveal(state, 1.0F, cardSurfaceY(*instance, index), state.clipHeight);
     instance->sceneRoot->addChild(std::unique_ptr<Node>(card));
-    updateInputRegion(*instance);
-    if (instance->surface != nullptr) instance->surface->requestLayout();
   }
-  refreshEntryGeometry(*it);
-  if (actualHeight > 0.0F) it->height = actualHeight;
+  if (actualHeight > 0.0F) {
+    it->height = actualHeight;
+  } else {
+    refreshEntryGeometry(*it);
+  }
   const bool geometryChanged = std::abs(previousHeight - it->height) > 0.5F;
-  if (geometryChanged && hasPlacement(*it) && !canKeepPlacement(*it, popupId)) {
-    it->y = kQueuedY;
+  if (geometryChanged) {
+    if (hasPlacement(*it) && isBottomStacking()) {
+      it->y = std::max(paddingTop(notificationUiScale(m_config)), it->y + previousHeight - it->height);
+    }
+    if (hasPlacement(*it) && !canKeepPlacement(*it, popupId)) {
+      it->y = kQueuedY;
+    }
+    collapseStack();
   }
-  if (geometryChanged) collapseStack();
-  for (std::size_t current = 0; current < m_entries.size(); ++current) syncEntryVisibility(current);
+  for (auto& instance : m_instances) {
+    if (index >= instance->cards.size())
+      continue;
+    auto& state = instance->cards[index];
+    if (state.cardNode == nullptr)
+      continue;
+    applyCardReveal(state, 1.0F, cardSurfaceY(*instance, index), state.clipHeight);
+    updateInputRegion(*instance);
+    if (instance->surface != nullptr)
+      instance->surface->requestLayout();
+  }
+  for (std::size_t current = 0; current < m_entries.size(); ++current)
+    syncEntryVisibility(current);
   revealQueuedEntries();
 }
 
 void NotificationToast::dismissJobPopup(std::uint32_t popupId) {
   const auto it = std::ranges::find_if(m_jobPopupIds, [popupId](const auto& item) { return item.second == popupId; });
-  if (it == m_jobPopupIds.end()) return;
+  if (it == m_jobPopupIds.end())
+    return;
   m_dismissedJobIds.insert(it->first);
   removePopup(popupId);
 }
@@ -1228,10 +1435,15 @@ void NotificationToast::addPopup(const Notification& n) {
   entry.displayDurationMs = resolveDisplayDuration(n.timeout);
   entry.rawTimeoutMs = n.timeout;
   entry.remainingProgress = 1.0F;
+  if (m_notifications != nullptr) {
+    entry.presentationHints = m_notifications->presentationHints(n.id).value_or(NotificationPresentationHints{});
+  }
   if (m_jobs != nullptr) {
-    const auto jobEntry = std::ranges::find_if(m_jobPopupIds, [id = n.id](const auto& item) { return item.second == id; });
+    const auto jobEntry =
+        std::ranges::find_if(m_jobPopupIds, [id = n.id](const auto& item) { return item.second == id; });
     if (jobEntry != m_jobPopupIds.end()) {
-      if (const auto* job = m_jobs->find(jobEntry->first); job != nullptr) entry.job = *job;
+      if (const auto* job = m_jobs->find(jobEntry->first); job != nullptr)
+        entry.job = *job;
     }
   }
   refreshEntryGeometry(entry);
@@ -1258,12 +1470,14 @@ void NotificationToast::addPopup(const Notification& n) {
   if (m_entries[index].job) {
     float actualHeight = 0.0F;
     for (const auto& instance : m_instances) {
-      if (index < instance->cards.size()) actualHeight = std::max(actualHeight, instance->cards[index].clipHeight);
+      if (index < instance->cards.size())
+        actualHeight = std::max(actualHeight, instance->cards[index].clipHeight);
     }
     if (actualHeight > 0.0F && std::abs(actualHeight - m_entries[index].height) > 0.5F) {
       m_entries[index].height = actualHeight;
       collapseStack();
-      for (std::size_t current = 0; current < m_entries.size(); ++current) syncEntryVisibility(current);
+      for (std::size_t current = 0; current < m_entries.size(); ++current)
+        syncEntryVisibility(current);
     }
   }
 
@@ -1271,7 +1485,9 @@ void NotificationToast::addPopup(const Notification& n) {
 }
 
 void NotificationToast::requestClose(uint32_t notificationId, CloseReason reason) {
-  if (std::ranges::any_of(m_jobPopupIds, [notificationId](const auto& item) { return item.second == notificationId; })) {
+  if (std::ranges::any_of(m_jobPopupIds, [notificationId](const auto& item) {
+        return item.second == notificationId;
+      })) {
     dismissJobPopup(notificationId);
     return;
   }
@@ -1384,8 +1600,8 @@ void NotificationToast::addCardToInstance(Instance& inst, std::size_t entryIndex
   InputArea* card = buildCard(
       inst, entry, &cs.cardContent, &cs.cardForeground, &cs.progressBar, &cs.actionsRowNode, &cs.inlineReplyRowNode,
       &cs.inlineReplyInput, &cs.jobDetailsButton, &cs.jobPauseButton, &cs.jobProgressLabel, &cs.jobTitleLabel,
-      &cs.jobInfoLabel, &cs.jobEtaLabel, &cs.jobSpeedGraph, &cs.jobSpeedAxisLabels,
-      &cs.jobSpeedSummaryLabels, &cs.jobDetailValues
+      &cs.jobInfoLabel, &cs.jobEtaLabel, &cs.jobSpeedGraph, &cs.jobSpeedAxisLabels, &cs.jobSpeedSummaryLabels,
+      &cs.jobDetailValues
   );
   cs.cardNode = card;
   cs.clipHeight = card->height();
@@ -2076,10 +2292,12 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
       const bool chart = entry.jobExpanded && entry.job->speedHistory.size() >= 2;
       const auto rows = jobDetailRows(*entry.job, chart);
       float extra = Style::controlHeightSm * scale + Style::fontSizeCaption * scale;
-      if (!entry.appName.empty()) extra += Style::fontSizeMini * scale;
+      if (!entry.appName.empty())
+        extra += Style::fontSizeMini * scale;
       if (entry.jobExpanded) {
         extra += static_cast<float>(rows.size()) * (Style::fontSizeCaption * 1.8F + Style::spaceXs) * scale;
-        if (chart) extra += 168.0F * scale;
+        if (chart)
+          extra += 168.0F * scale;
       }
       entry.height = std::min(maxToastCardHeight(scale, entry.jobExpanded), entry.height + extra);
     }
@@ -2093,17 +2311,19 @@ void NotificationToast::refreshEntryGeometry(PopupEntry& entry) const {
       maxToastCardHeight(scale),
       measureToastCardHeight(
           measureRenderer, m_config, entry.appName, entry.summary, entry.body, entry.actions, entry.urgency,
-          entry.displayDurationMs, kMaxSummaryLines, entry.toastBodyLines, scale
+          entry.displayDurationMs, kMaxSummaryLines, entry.toastBodyLines, scale, entry.presentationHints
       )
   );
   if (entry.job) {
     const bool chart = entry.jobExpanded && entry.job->speedHistory.size() >= 2;
     const auto rows = jobDetailRows(*entry.job, chart);
     float extra = Style::controlHeightSm * scale + Style::fontSizeCaption * scale;
-    if (!entry.appName.empty()) extra += Style::fontSizeMini * scale;
+    if (!entry.appName.empty())
+      extra += Style::fontSizeMini * scale;
     if (entry.jobExpanded) {
       extra += static_cast<float>(rows.size()) * (Style::fontSizeCaption * 1.8F + Style::spaceXs) * scale;
-      if (chart) extra += 168.0F * scale;
+      if (chart)
+        extra += 168.0F * scale;
     }
     entry.height = std::min(maxToastCardHeight(scale, entry.jobExpanded), entry.height + extra);
   }
@@ -2777,8 +2997,7 @@ InputArea* NotificationToast::buildCard(
     ProgressBar** outProgress, Node** outActionsRow, Node** outInlineReplyRow, Input** outInlineReplyInput,
     Button** outJobDetails, Button** outJobPause, Label** outJobProgress, Label** outJobTitle, Label** outJobInfo,
     Label** outJobEta, Graph** outJobSpeedGraph, std::vector<Label*>* outJobSpeedAxisLabels,
-    std::vector<Label*>* outJobSpeedSummaryLabels,
-    std::vector<Label*>* outJobDetailValues
+    std::vector<Label*>* outJobSpeedSummaryLabels, std::vector<Label*>* outJobDetailValues
 ) {
   m_renderContext->makeCurrent(outputInstance.surface->renderTarget());
   Renderer& renderer = outputInstance.surface->renderTarget().renderer();
@@ -2861,7 +3080,8 @@ InputArea* NotificationToast::buildCard(
       .padding = cardInnerPad(scale),
       .width = cardW,
       .configure = [scale, isJob = entry.job.has_value()](Flex& row) {
-        if (isJob) row.setPadding(cardInnerPad(scale), cardInnerPad(scale), Style::spaceXs * scale, cardInnerPad(scale));
+        if (isJob)
+          row.setPadding(cardInnerPad(scale), cardInnerPad(scale), Style::spaceXs * scale, cardInnerPad(scale));
       },
   });
 
@@ -2883,7 +3103,7 @@ InputArea* NotificationToast::buildCard(
             ui::glyph({
                 .glyph = std::string(glyphName),
                 .glyphSize = iconGlyphSize,
-                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                .color = presentationToneColor(entry.presentationHints.iconTone),
                 .configure = [iconSize, &renderer](Glyph& glyph) {
                   glyph.measure(renderer);
                   glyph.setPosition(
@@ -2983,19 +3203,32 @@ InputArea* NotificationToast::buildCard(
       .maxWidth = topTextMaxWidth,
       .maxLines = kMaxSummaryLines,
   });
-  if (entry.job) *outJobTitle = titleLabel.get();
+  if (entry.job)
+    *outJobTitle = titleLabel.get();
   auto textColumn = ui::column({.align = FlexAlign::Stretch, .width = textMaxWidth});
   if (entry.job) {
-    auto identityRow = ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween,
-        .width = topTextMaxWidth});
+    auto identityRow =
+        ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .width = topTextMaxWidth});
     if (showAppName) {
-      identityRow->addChild(ui::label({.text = entry.appName, .fontSize = metaFontSize(scale),
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant), .maxWidth = topTextMaxWidth - 110.0F * scale,
-          .maxLines = 1, .flexGrow = 1.0F}));
+      identityRow->addChild(
+          ui::label(
+              {.text = entry.appName,
+               .fontSize = metaFontSize(scale),
+               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+               .maxWidth = topTextMaxWidth - 110.0F * scale,
+               .maxLines = 1,
+               .flexGrow = 1.0F}
+          )
+      );
     }
-    auto eta = ui::label({.text = jobEtaDescription(*entry.job), .fontSize = metaFontSize(scale),
-        .color = colorSpecFromRole(ColorRole::OnSurfaceVariant), .maxWidth = 110.0F * scale,
-        .maxLines = 1, .textAlign = TextAlign::End});
+    auto eta = ui::label(
+        {.text = jobEtaDescription(*entry.job),
+         .fontSize = metaFontSize(scale),
+         .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+         .maxWidth = 110.0F * scale,
+         .maxLines = 1,
+         .textAlign = TextAlign::End}
+    );
     *outJobEta = eta.get();
     identityRow->addChild(std::move(eta));
     textColumn->addChild(std::move(identityRow));
@@ -3039,7 +3272,7 @@ InputArea* NotificationToast::buildCard(
           actionLabel = fallbackActionLabel();
         }
 
-        auto actionButton = makeNotificationActionButton(actionLabel, scale);
+        auto actionButton = makeNotificationActionButton(actionKey, actionLabel, scale, entry.presentationHints);
         actionButton->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
         actionButton->setOnEnter([this, notificationId] { beginPopupHover(notificationId); });
         actionButton->setOnLeave([this, notificationId, totalDuration] {
@@ -3064,9 +3297,15 @@ InputArea* NotificationToast::buildCard(
 
       if (!buttons.empty()) {
         actionsRow = ui::column({
-            .padding = Style::spaceXs * scale,
+            .padding = entry.presentationHints.compactActions ? 0.0F : Style::spaceXs * scale,
+            .configure = [compact = entry.presentationHints.compactActions, scale](Flex& row) {
+              if (compact)
+                row.setPadding(Style::spaceXs * scale, 0.0F, 0.0F, 0.0F);
+            },
         });
-        layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width);
+        layoutNotificationActionsRow(
+            renderer, *actionsRow, buttons, scale, width, entry.presentationHints.compactActions
+        );
       }
     }
 
@@ -3156,36 +3395,54 @@ InputArea* NotificationToast::buildCard(
     }
   }
 
+  const auto bodySplit =
+      entry.job ? BodyWithStatusLine{displayBody, {}} : splitBodyStatusLine(displayBody, entry.presentationHints);
+  const bool showMainBody = entry.toastBodyLines > 0 && !StringUtils::isBlank(bodySplit.mainBody);
   auto body = ui::label({
-      .text = displayBody,
+      .text = bodySplit.mainBody,
       .fontSize = bodyFontSize(scale),
       .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
       .maxWidth = textMaxWidth,
       .maxLines = entry.job ? 2 : std::max(1, entry.toastBodyLines),
-      .visible = entry.toastBodyLines > 0 && !StringUtils::isBlank(displayBody),
-      .participatesInLayout = entry.toastBodyLines > 0 && !StringUtils::isBlank(displayBody),
+      .visible = showMainBody,
+      .participatesInLayout = showMainBody,
   });
-  if (entry.job) *outJobInfo = body.get();
+  if (entry.job)
+    *outJobInfo = body.get();
   textColumn->addChild(std::move(body));
+  if (!entry.job && entry.toastBodyLines > 0 && !bodySplit.statusLine.empty()) {
+    textColumn->addChild(makeStatusLineRow(bodySplit.statusLine, entry.presentationHints, textMaxWidth, scale));
+  }
 
   if (entry.job) {
     const JobProgress& job = *entry.job;
-    auto progressLabel = ui::label({.text = jobProgressDescription(job), .fontSize = Style::fontSizeCaption * scale,
-        .color = colorSpecFromRole(ColorRole::OnSurfaceVariant), .maxWidth = textMaxWidth, .maxLines = 1});
+    auto progressLabel = ui::label(
+        {.text = jobProgressDescription(job),
+         .fontSize = Style::fontSizeCaption * scale,
+         .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+         .maxWidth = textMaxWidth,
+         .maxLines = 1}
+    );
     *outJobProgress = progressLabel.get();
     textColumn->addChild(std::move(progressLabel));
 
-    auto controls = ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween,
-        .gap = Style::spaceXs * scale});
-    auto details = ui::button({.text = i18n::tr(entry.jobExpanded ? "notifications.internal.job-collapse"
-                                                                  : "notifications.internal.job-details"),
-        .variant = ButtonVariant::Ghost,
-        .onClick = [this, popupId = entry.notificationId] {
-          if (auto* popup = findEntry(popupId); popup != nullptr) {
-            popup->jobExpanded = !popup->jobExpanded;
-            rebuildJobCard(popupId);
-          }
-        }});
+    auto controls =
+        ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = Style::spaceXs * scale});
+    auto details = ui::button(
+        {.text =
+             i18n::tr(entry.jobExpanded ? "notifications.internal.job-collapse" : "notifications.internal.job-details"),
+         .variant = ButtonVariant::Ghost,
+         .onClick = [this, popupId = entry.notificationId] {
+           if (auto* popup = findEntry(popupId); popup != nullptr) {
+             popup->jobExpanded = !popup->jobExpanded;
+             DeferredCall::callLater([this, alive = std::weak_ptr<bool>(m_alive), popupId] {
+               if (const auto locked = alive.lock(); locked && *locked) {
+                 rebuildJobCard(popupId);
+               }
+             });
+           }
+         }}
+    );
     details->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
     *outJobDetails = details.get();
     controls->addChild(std::move(details));
@@ -3193,42 +3450,59 @@ InputArea* NotificationToast::buildCard(
 
     if ((job.capabilities & 2U) != 0) {
       const std::string pauseLabel = job.suspensionPending
-          ? i18n::tr(*job.suspensionPending ? "notifications.internal.job-pausing" : "notifications.internal.job-resuming")
+          ? i18n::tr(
+                *job.suspensionPending ? "notifications.internal.job-pausing" : "notifications.internal.job-resuming"
+            )
           : i18n::tr(job.suspended ? "notifications.internal.job-resume" : "notifications.internal.job-pause");
-      auto pause = ui::button({.text = pauseLabel, .variant = ButtonVariant::Secondary,
-          .onClick = [this, id = job.id, suspended = job.suspended] {
-            if (m_jobs != nullptr) m_jobs->request(id, suspended ? JobProgressControl::Resume : JobProgressControl::Suspend);
-          }});
+      auto pause = ui::button(
+          {.text = pauseLabel,
+           .variant = ButtonVariant::Secondary,
+           .onClick = [this, id = job.id, suspended = job.suspended] {
+             if (m_jobs != nullptr)
+               m_jobs->request(id, suspended ? JobProgressControl::Resume : JobProgressControl::Suspend);
+           }}
+      );
       pause->setEnabled(!job.suspensionPending.has_value());
       pause->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
       *outJobPause = pause.get();
       operationControls->addChild(std::move(pause));
     }
     if ((job.capabilities & 1U) != 0) {
-      auto cancel = ui::button({.text = i18n::tr("notifications.internal.job-cancel"),
-          .variant = ButtonVariant::Destructive,
-          .onClick = [this, id = job.id] { if (m_jobs != nullptr) m_jobs->request(id, JobProgressControl::Cancel); }});
+      auto cancel = ui::button(
+          {.text = i18n::tr("notifications.internal.job-cancel"),
+           .variant = ButtonVariant::Destructive,
+           .onClick = [this, id = job.id] {
+             if (m_jobs != nullptr)
+               m_jobs->request(id, JobProgressControl::Cancel);
+           }}
+      );
       cancel->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
       operationControls->addChild(std::move(cancel));
     }
-    if (!operationControls->children().empty()) controls->addChild(std::move(operationControls));
+    if (!operationControls->children().empty())
+      controls->addChild(std::move(operationControls));
 
     const bool chartVisible = entry.jobExpanded && job.speedHistory.size() >= 2;
     if (chartVisible) {
       constexpr float kSpeedAxisWidth = 82.0F;
       constexpr float kSpeedPlotHeight = 148.0F;
       const auto maximum = speedChartMaximum(job);
-      auto chart = ui::row({.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale,
-          .width = textMaxWidth});
-      auto axis = ui::column({.justify = FlexJustify::SpaceBetween, .width = kSpeedAxisWidth * scale,
-          .height = kSpeedPlotHeight * scale});
+      auto chart = ui::row({.align = FlexAlign::Stretch, .gap = Style::spaceXs * scale, .width = textMaxWidth});
+      auto axis = ui::column(
+          {.justify = FlexJustify::SpaceBetween, .width = kSpeedAxisWidth * scale, .height = kSpeedPlotHeight * scale}
+      );
       constexpr std::array<double, 5> kTicks{1.0, 0.75, 0.5, 0.25, 0.0};
       for (std::size_t index = 0; index < kTicks.size(); ++index) {
         const auto value = static_cast<std::uint64_t>(static_cast<double>(maximum) * kTicks[index]);
         const std::string text = index == 0 || value > 0 ? formatJobBytes(value) + "/s" : std::string{};
-        auto label = ui::label({.text = text, .fontSize = Style::fontSizeMini * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant), .maxWidth = kSpeedAxisWidth * scale,
-            .maxLines = 1, .textAlign = TextAlign::End});
+        auto label = ui::label(
+            {.text = text,
+             .fontSize = Style::fontSizeMini * scale,
+             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+             .maxWidth = kSpeedAxisWidth * scale,
+             .maxLines = 1,
+             .textAlign = TextAlign::End}
+        );
         outJobSpeedAxisLabels->push_back(label.get());
         axis->addChild(std::move(label));
       }
@@ -3236,8 +3510,13 @@ InputArea* NotificationToast::buildCard(
       const float plotWidth = std::max(0.0F, textMaxWidth - (kSpeedAxisWidth + Style::spaceXs) * scale);
       auto plot = ui::node({.width = plotWidth, .height = kSpeedPlotHeight * scale, .clipChildren = true});
       for (std::size_t index = 0; index < kTicks.size(); ++index) {
-        auto gridLine = ui::separator({.thickness = 1.0F * scale, .orientation = SeparatorOrientation::HorizontalRule,
-            .gradientEdges = false, .width = plotWidth, .opacity = 0.28F});
+        auto gridLine = ui::separator(
+            {.thickness = 1.0F * scale,
+             .orientation = SeparatorOrientation::HorizontalRule,
+             .gradientEdges = false,
+             .width = plotWidth,
+             .opacity = 0.28F}
+        );
         gridLine->setPosition(0.0F, kSpeedPlotHeight * scale * static_cast<float>(index) / 4.0F);
         gridLine->setSize(plotWidth, 1.0F * scale);
         plot->addChild(std::move(gridLine));
@@ -3253,39 +3532,56 @@ InputArea* NotificationToast::buildCard(
       chart->addChild(std::move(plot));
       textColumn->addChild(std::move(chart));
 
-      auto speedSummary = ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween,
-          .width = textMaxWidth});
+      auto speedSummary =
+          ui::row({.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .width = textMaxWidth});
       const std::array<std::string, 2> speedDescriptions{
-          currentJobSpeedDescription(job), averageJobSpeedDescription(job)};
+          currentJobSpeedDescription(job), averageJobSpeedDescription(job)
+      };
       const std::array<float, 2> speedLabelWidths{textMaxWidth * 0.4F, textMaxWidth * 0.6F};
       for (std::size_t index = 0; index < speedDescriptions.size(); ++index) {
-        auto label = ui::label({.text = speedDescriptions[index], .fontSize = Style::fontSizeMini * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            .width = speedLabelWidths[index], .maxWidth = speedLabelWidths[index], .maxLines = 1});
+        auto label = ui::label(
+            {.text = speedDescriptions[index],
+             .fontSize = Style::fontSizeMini * scale,
+             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+             .width = speedLabelWidths[index],
+             .maxWidth = speedLabelWidths[index],
+             .maxLines = 1}
+        );
         outJobSpeedSummaryLabels->push_back(label.get());
         speedSummary->addChild(std::move(label));
       }
       textColumn->addChild(std::move(speedSummary));
     }
-    textColumn->addChild(std::move(controls));
 
     if (entry.jobExpanded) {
       const auto rows = jobDetailRows(job, chartVisible);
       for (std::size_t index = 0; index < rows.size(); ++index) {
         const auto& row = rows[index];
         auto detailRow = ui::row({.align = FlexAlign::Start, .gap = Style::spaceSm * scale});
-        detailRow->addChild(ui::label({.text = row.label, .fontSize = Style::fontSizeCaption * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant), .width = 76.0F * scale, .maxLines = 2,
-            .textAlign = TextAlign::End}));
-        auto valueLabel = ui::label({.text = row.value, .fontSize = Style::fontSizeCaption * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-            .maxWidth = textMaxWidth - (76.0F + Style::spaceSm) * scale,
-            .maxLines = 3, .flexGrow = 1.0F});
+        detailRow->addChild(
+            ui::label(
+                {.text = row.label,
+                 .fontSize = Style::fontSizeCaption * scale,
+                 .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                 .width = 76.0F * scale,
+                 .maxLines = 2,
+                 .textAlign = TextAlign::End}
+            )
+        );
+        auto valueLabel = ui::label(
+            {.text = row.value,
+             .fontSize = Style::fontSizeCaption * scale,
+             .color = colorSpecFromRole(ColorRole::OnSurface),
+             .maxWidth = textMaxWidth - (76.0F + Style::spaceSm) * scale,
+             .maxLines = 3,
+             .flexGrow = 1.0F}
+        );
         outJobDetailValues->push_back(valueLabel.get());
         detailRow->addChild(std::move(valueLabel));
         textColumn->addChild(std::move(detailRow));
       };
     }
+    textColumn->addChild(std::move(controls));
   }
 
   if (actionsRow != nullptr) {

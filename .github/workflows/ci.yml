@@ -71,7 +71,7 @@ jobs:
             wayland wayland-protocols \
             libglvnd freetype2 fontconfig noto-fonts \
             cairo pango harfbuzz \
-            libxkbcommon glib2 \
+            libxkbcommon glib2 libblake3 xxhash \
             libsecret libsodium \
             sdbus-cpp libpipewire wireplumber polkit \
             pam curl libwebp libjxl libsndfile librsvg \
@@ -156,7 +156,7 @@ jobs:
             libEGL-devel mesa-libGLES-devel \
             freetype-devel fontconfig-devel \
             cairo-devel pango-devel harfbuzz-devel \
-            libxkbcommon-devel glib2-devel \
+            libxkbcommon-devel glib2-devel blake3-devel xxhash-devel \
             libsecret-devel libsodium-devel \
             sdbus-cpp-devel pipewire-devel wireplumber-devel \
             pam-devel polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg2-devel \
