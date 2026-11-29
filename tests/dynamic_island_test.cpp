@@ -12,7 +12,10 @@
 
 int main() {
   {
-    struct Notice { std::uint32_t id; int value; };
+    struct Notice {
+      std::uint32_t id;
+      int value;
+    };
     IslandNoticeQueue<Notice> replacement;
     assert(replacement.push({1, 10}, 3500));
     assert(!replacement.advance(1000, true, false));
@@ -38,7 +41,8 @@ int main() {
     assert(queue.front()->notice.id == 2 && queue.front()->remaining == 3500);
     assert(queue.push({2, 99}, 4000) && queue.size() == 1);
     assert(queue.front()->notice.value == 99 && queue.front()->remaining == 4000);
-    for (std::uint32_t id = 3; id <= 9; ++id) assert(queue.push({id, 0}, 3500));
+    for (std::uint32_t id = 3; id <= 9; ++id)
+      assert(queue.push({id, 0}, 3500));
     assert(!queue.push({10, 0}, 3500)); // caller falls back to its ordinary toast
     assert(queue.contains(2));
     queue.erase(2);
@@ -148,15 +152,21 @@ int main() {
   using namespace nythera::config::schema;
   Diagnostics diagnostics;
   readInto(
-      toml::parse("surface_mode='dynamic'\ndynamic_visualizer=true\ndynamic_devices=false\ndynamic_media=false\ndynamic_width=900\ndynamic_dwell_ms=50"), bar,
-      barFieldsSchema(), "bar.default", diagnostics
+      toml::parse(
+          "surface_mode='dynamic'\ndynamic_visualizer=true\ndynamic_devices=false\ndynamic_media=false\ndynamic_width="
+          "900\ndynamic_dwell_ms=50"
+      ),
+      bar, barFieldsSchema(), "bar.default", diagnostics
   );
   assert(bar.surfaceMode == "dynamic" && !bar.dynamicMedia && bar.dynamicVisualizer && !bar.dynamicDevices);
   assert(bar.dynamicWidth == 600 && bar.dynamicDwellMs == 500);
   BarMonitorOverride monitor;
   readInto(
-      toml::parse("surface_mode='dynamic'\ndynamic_privacy=false\ndynamic_activity_indicators=false\ndynamic_visualizer=false\ndynamic_volume=false\ndynamic_width=300"), monitor,
-      barMonitorOverrideSchema(), "bar.default.monitor.DP-1", diagnostics
+      toml::parse(
+          "surface_mode='dynamic'\ndynamic_privacy=false\ndynamic_activity_indicators=false\ndynamic_visualizer="
+          "false\ndynamic_volume=false\ndynamic_width=300"
+      ),
+      monitor, barMonitorOverrideSchema(), "bar.default.monitor.DP-1", diagnostics
   );
   assert(monitor.surfaceMode == "dynamic" && monitor.dynamicVolume == false && monitor.dynamicWidth == 300);
   BarMonitorOverride restored;
@@ -164,7 +174,11 @@ int main() {
       writeTable(monitor, barMonitorOverrideSchema()), restored, barMonitorOverrideSchema(), "monitor", diagnostics
   );
   assert(restored == monitor);
-  assert(monitor.dynamicPrivacy == false && monitor.dynamicActivityIndicators == false && monitor.dynamicVisualizer == false);
+  assert(
+      monitor.dynamicPrivacy == false
+      && monitor.dynamicActivityIndicators == false
+      && monitor.dynamicVisualizer == false
+  );
 
   Config config;
   bar.dynamicWidth = 360;
@@ -176,8 +190,8 @@ int main() {
     for (auto key :
          {"dynamic_notifications", "dynamic_timers", "dynamic_alarms", "dynamic_calls", "dynamic_timer_seconds",
           "dynamic_alarm_time", "dynamic_snooze_seconds", "dynamic_media", "dynamic_volume", "dynamic_brightness",
-          "dynamic_hover_expand", "dynamic_dwell_ms", "dynamic_clock_format",
-          "dynamic_activity_indicators", "dynamic_privacy", "dynamic_devices", "dynamic_visualizer"}) {
+          "dynamic_hover_expand", "dynamic_dwell_ms", "dynamic_clock_format", "dynamic_activity_indicators",
+          "dynamic_privacy", "dynamic_devices", "dynamic_visualizer"}) {
       const auto path = perMonitor ? std::vector<std::string>{"bar", "default", "monitor", "DP-1", key}
                                    : std::vector<std::string>{"bar", "default", key};
       assert(std::ranges::find(entries, path, &settings::SettingEntry::path) != entries.end());
@@ -210,4 +224,19 @@ int main() {
   });
   overlay.show({.kind = OsdKind::Volume});
   assert(intercepted == 1);
+
+  {
+    const auto defaultGlyph = islandNotificationGlyph(std::nullopt);
+    assert(defaultGlyph.glyph == "bell");
+    assert(defaultGlyph.colorRole == ColorRole::Primary);
+
+    const auto emptyHintsGlyph = islandNotificationGlyph(NotificationPresentationHints{});
+    assert(emptyHintsGlyph.glyph == "bell");
+    assert(emptyHintsGlyph.colorRole == ColorRole::Primary);
+
+    const auto adminGlyph =
+        islandNotificationGlyph(NotificationPresentationHints{.titleGlyph = "shield", .titleGlyphTone = "error"});
+    assert(adminGlyph.glyph == "shield");
+    assert(adminGlyph.colorRole == ColorRole::Error);
+  }
 }

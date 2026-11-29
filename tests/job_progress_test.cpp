@@ -13,6 +13,8 @@ int main() {
 
   const std::map<std::string, sdbus::Variant> update{
       {"title", sdbus::Variant(std::string{"Copying files"})},
+      {"x-nythera-title-glyph", sdbus::Variant(std::string{"shield"})},
+      {"x-nythera-title-glyph-tone", sdbus::Variant(std::string{"error"})},
       {"percent", sdbus::Variant(std::uint32_t{37})},
       {"processedBytes", sdbus::Variant(std::uint64_t{370})},
       {"totalBytes", sdbus::Variant(std::uint64_t{1000})},
@@ -23,10 +25,12 @@ int main() {
   assert(manager.update(first, update));
   const auto* job = manager.find(first);
   assert(job != nullptr && job->title == "Copying files");
+  assert(job->titleGlyph == "shield" && job->titleGlyphTone == "error");
   assert(job->percent == 37 && job->processedBytes == 370 && job->totalBytes == 1000 && job->suspended);
   assert(job->elapsedTime == 12);
   assert(job->speedHistory == std::vector<std::uint64_t>{64});
   assert(manager.find(second)->title.empty());
+  assert(manager.find(second)->titleGlyph.empty() && manager.find(second)->titleGlyphTone.empty());
   assert(!manager.find(second)->fraction());
   assert(manager.update(
       second,
@@ -40,8 +44,9 @@ int main() {
 
   // Separate byte-derived display/ETA rates must never enter the raw graph or average statistic.
   const auto rawHistory = manager.find(first)->speedHistory;
-  assert(manager.update(first, {{"displaySpeed", sdbus::Variant(std::uint64_t{100})},
-      {"etaSpeed", sdbus::Variant(std::uint64_t{50})}}));
+  assert(manager.update(
+      first, {{"displaySpeed", sdbus::Variant(std::uint64_t{100})}, {"etaSpeed", sdbus::Variant(std::uint64_t{50})}}
+  ));
   assert(manager.find(first)->currentSpeed() == 100);
   assert(!manager.find(first)->remainingSeconds()); // Paused.
   assert(manager.find(first)->speedHistory == rawHistory && manager.find(first)->speed == 64);
@@ -50,20 +55,26 @@ int main() {
   assert(manager.find(second)->currentSpeed() == 32); // Unchanged for other clients without byte windows.
   assert(manager.update(first, {{"suspended", sdbus::Variant(false)}}));
   assert(manager.find(first)->remainingSeconds() == 12);
+  assert(manager.find(first)->titleGlyph == "shield" && manager.find(first)->titleGlyphTone == "error");
   assert(manager.update(first, {{"etaSpeed", sdbus::Variant(std::uint64_t{0})}}));
   assert(!manager.find(first)->remainingSeconds());
-  assert(manager.update(first, {{"etaSpeed", sdbus::Variant(std::uint64_t{50})},
-      {"processedBytes", sdbus::Variant(std::uint64_t{1000})}}));
+  assert(manager.update(
+      first, {{"etaSpeed", sdbus::Variant(std::uint64_t{50})}, {"processedBytes", sdbus::Variant(std::uint64_t{1000})}}
+  ));
   assert(!manager.find(first)->remainingSeconds()); // Completion.
-  assert(manager.update(first, {{"processedBytes", sdbus::Variant(std::uint64_t{370})},
-      {"suspended", sdbus::Variant(true)}}));
+  assert(manager.update(
+      first, {{"processedBytes", sdbus::Variant(std::uint64_t{370})}, {"suspended", sdbus::Variant(true)}}
+  ));
 
   std::pair<std::uint32_t, JobProgressControl> requested{};
-  manager.setControlCallback([](void* context, std::uint32_t id, JobProgressControl control) {
-    auto* result = static_cast<std::pair<std::uint32_t, JobProgressControl>*>(context);
-    result->first = id;
-    result->second = control;
-  }, &requested);
+  manager.setControlCallback(
+      [](void* context, std::uint32_t id, JobProgressControl control) {
+        auto* result = static_cast<std::pair<std::uint32_t, JobProgressControl>*>(context);
+        result->first = id;
+        result->second = control;
+      },
+      &requested
+  );
   manager.request(first, JobProgressControl::Resume);
   assert(requested.first == first && requested.second == JobProgressControl::Resume);
   assert(manager.find(first)->suspensionPending == false);

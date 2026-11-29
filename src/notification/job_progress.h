@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <string>
 #include <sdbus-c++/sdbus-c++.h>
+#include <string>
 #include <vector>
 
 struct JobProgress {
@@ -12,6 +12,8 @@ struct JobProgress {
   std::string owner;
   std::string desktopEntry;
   std::string title;
+  std::string titleGlyph;
+  std::string titleGlyphTone;
   std::string infoMessage;
   std::string destination;
   std::string descriptionLabel1;
@@ -20,8 +22,8 @@ struct JobProgress {
   std::string descriptionValue2;
   std::uint32_t capabilities = 0;
   std::optional<std::uint32_t> percent;
-  std::optional<std::uint64_t> processedBytes, totalBytes, processedFiles, totalFiles,
-      processedDirectories, totalDirectories, processedItems, totalItems, speed, elapsedTime;
+  std::optional<std::uint64_t> processedBytes, totalBytes, processedFiles, totalFiles, processedDirectories,
+      totalDirectories, processedItems, totalItems, speed, elapsedTime;
   std::optional<std::uint64_t> displaySpeed, etaSpeed;
   std::vector<std::uint64_t> speedHistory;
   bool suspended = false;
@@ -46,8 +48,14 @@ class JobProgressManager {
 public:
   using Callback = void (*)(void*, const JobProgress&, JobProgressEvent);
   using ControlCallback = void (*)(void*, std::uint32_t, JobProgressControl);
-  void setCallback(Callback callback, void* context) { m_callback = callback; m_context = context; }
-  void setControlCallback(ControlCallback callback, void* context) { m_controlCallback = callback; m_controlContext = context; }
+  void setCallback(Callback callback, void* context) {
+    m_callback = callback;
+    m_context = context;
+  }
+  void setControlCallback(ControlCallback callback, void* context) {
+    m_controlCallback = callback;
+    m_controlContext = context;
+  }
   void request(std::uint32_t id, JobProgressControl control);
   [[nodiscard]] std::uint64_t changeSerial() const noexcept { return m_changeSerial; }
   [[nodiscard]] const std::vector<JobProgress>& jobs() const { return m_jobs; }
@@ -58,6 +66,7 @@ public:
   bool finish(std::uint32_t id, std::uint32_t errorCode, std::string errorMessage);
   bool remove(std::uint32_t id);
   void removeOwner(const std::string& owner);
+
 private:
   void emit(const JobProgress& job, JobProgressEvent event);
   std::vector<JobProgress> m_jobs;

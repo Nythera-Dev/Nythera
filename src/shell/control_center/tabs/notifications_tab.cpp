@@ -224,17 +224,32 @@ namespace {
     bool expanded = false;
     float height = 0.0F;
     float cardTextWidth = 0.0F;
+    float summaryTextWidth = 0.0F;
     float metaTextWidth = 0.0F;
   };
 
+  ColorSpec titleToneColor(std::string_view tone) {
+    if (tone == "error") {
+      return colorSpecFromRole(ColorRole::Error);
+    }
+    if (tone == "success") {
+      return fixedColorSpec(isResolvedLightTheme() ? hex("#16803C") : hex("#4ADE80"));
+    }
+    return colorSpecFromRole(ColorRole::OnSurfaceVariant);
+  }
+
   NotificationCardMetrics measureNotificationCard(
       Renderer& renderer, const NotificationHistoryEntry& entry, float scale, float width, bool expandedRequested,
-      bool showHistoryActions
+      bool showHistoryActions, const std::optional<NotificationPresentationHints>& hints = std::nullopt
   ) {
     NotificationCardMetrics metrics;
     const float cardWidth = std::max(0.0F, width);
     const float cardHorizontalPadding = Style::spaceMd * scale * 2.0F;
     metrics.cardTextWidth = std::max(0.0F, cardWidth - cardHorizontalPadding);
+    const bool hasTitleGlyph = hints.has_value() && !hints->titleGlyph.empty();
+    metrics.summaryTextWidth = hasTitleGlyph
+        ? std::max(0.0F, metrics.cardTextWidth - Style::fontSizeBody * scale - Style::spaceXs * scale)
+        : metrics.cardTextWidth;
     const std::string summaryText = StringUtils::trimLeadingBlankLines(
         entry.notification.summary.empty() ? i18n::tr("control-center.notifications.untitled")
                                            : entry.notification.summary
@@ -243,7 +258,7 @@ namespace {
     metrics.summaryText = summaryText;
 
     const bool summaryExpandable = canExpandText(
-        renderer, summaryText, Style::fontSizeBody * scale, FontWeight::Bold, metrics.cardTextWidth, kSummaryMaxLines
+        renderer, summaryText, Style::fontSizeBody * scale, FontWeight::Bold, metrics.summaryTextWidth, kSummaryMaxLines
     );
     bool bodyLineTruncated = false;
     const std::string collapsedBodyText = StringUtils::truncateByLines(bodyText, kBodyMaxLines, &bodyLineTruncated);
@@ -270,7 +285,7 @@ namespace {
     );
     const float headerHeight = std::max({iconPx, actionButtonSize, metaHeight});
     const float summaryHeight = measuredTextHeight(
-        renderer, metrics.summaryText, Style::fontSizeBody * scale, FontWeight::Bold, metrics.cardTextWidth,
+        renderer, metrics.summaryText, Style::fontSizeBody * scale, FontWeight::Bold, metrics.summaryTextWidth,
         metrics.expanded ? kExpandedMaxLines : kSummaryMaxLines
     );
     const float bodyHeight = metrics.bodyText.empty()
@@ -371,7 +386,22 @@ namespace {
       m_expand = static_cast<Button*>(m_headerActions->addChild(makeActionButton("chevron-down", scale)));
       m_dismiss = static_cast<Button*>(m_headerActions->addChild(makeActionButton("trash", scale)));
 
-      m_summary = static_cast<Label*>(addChild(
+      auto* summaryRow = static_cast<Flex*>(addChild(
+          ui::row({
+              .align = FlexAlign::Center,
+              .gap = Style::spaceXs * scale,
+          })
+      ));
+
+      m_summaryGlyph = static_cast<Glyph*>(summaryRow->addChild(
+          ui::glyph({
+              .glyphSize = Style::fontSizeBody * scale,
+              .visible = false,
+              .participatesInLayout = false,
+          })
+      ));
+
+      m_summary = static_cast<Label*>(summaryRow->addChild(
           ui::label({
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = FontWeight::Bold,
@@ -398,11 +428,12 @@ namespace {
 
     void bind(
         Renderer& renderer, const NotificationHistoryEntry& entry, float width, bool expanded, bool showHistoryActions,
-        IconResolver& iconResolver, std::function<void(uint32_t)> onToggleExpanded,
-        std::function<void(uint32_t, bool)> onRemove, const std::function<void(uint32_t, const std::string&)>& onAction
+        const std::optional<NotificationPresentationHints>& hints, IconResolver& iconResolver,
+        std::function<void(uint32_t)> onToggleExpanded, std::function<void(uint32_t, bool)> onRemove,
+        const std::function<void(uint32_t, const std::string&)>& onAction
     ) {
       const NotificationCardMetrics metrics =
-          measureNotificationCard(renderer, entry, m_scale, width, expanded, showHistoryActions);
+          measureNotificationCard(renderer, entry, m_scale, width, expanded, showHistoryActions, hints);
       setMinWidth(width);
       setSize(width, metrics.height);
 
@@ -427,8 +458,17 @@ namespace {
         onRemove(id, active);
       });
 
+      if (hints.has_value() && !hints->titleGlyph.empty()) {
+        m_summaryGlyph->setGlyph(hints->titleGlyph);
+        m_summaryGlyph->setColor(titleToneColor(hints->titleGlyphTone));
+        m_summaryGlyph->setVisible(true);
+        m_summaryGlyph->setParticipatesInLayout(true);
+      } else {
+        m_summaryGlyph->setVisible(false);
+        m_summaryGlyph->setParticipatesInLayout(false);
+      }
       m_summary->setText(metrics.summaryText);
-      m_summary->setMaxWidth(metrics.cardTextWidth);
+      m_summary->setMaxWidth(metrics.summaryTextWidth);
       m_summary->setMaxLines(metrics.expanded ? kExpandedMaxLines : kSummaryMaxLines);
       m_summary->measure(renderer);
 
@@ -571,6 +611,7 @@ namespace {
     Flex* m_headerActions = nullptr;
     Button* m_expand = nullptr;
     Button* m_dismiss = nullptr;
+    Glyph* m_summaryGlyph = nullptr;
     Label* m_summary = nullptr;
     Label* m_body = nullptr;
     Flex* m_actionsRow = nullptr;
@@ -615,7 +656,10 @@ public:
     const bool expanded = m_owner.m_expandedIds.contains(entry.notification.id);
     const bool showHistoryActions =
         m_owner.m_notifications != nullptr && m_owner.m_notifications->hasPendingDBusClose(entry.notification.id);
-    return measureNotificationCard(renderer, entry, m_scale, width, expanded, showHistoryActions).height;
+    const auto hints = m_owner.m_notifications != nullptr
+        ? m_owner.m_notifications->presentationHints(entry.notification.id)
+        : std::optional<NotificationPresentationHints>{};
+    return measureNotificationCard(renderer, entry, m_scale, width, expanded, showHistoryActions, hints).height;
   }
 
   [[nodiscard]] std::unique_ptr<Node> createItem() override {
@@ -634,8 +678,11 @@ public:
     const auto& entry = *found;
     const bool showHistoryActions =
         m_owner.m_notifications != nullptr && m_owner.m_notifications->hasPendingDBusClose(entry.notification.id);
+    const auto hints = m_owner.m_notifications != nullptr
+        ? m_owner.m_notifications->presentationHints(entry.notification.id)
+        : std::optional<NotificationPresentationHints>{};
     row->bind(
-        renderer, entry, width, m_owner.m_expandedIds.contains(entry.notification.id), showHistoryActions,
+        renderer, entry, width, m_owner.m_expandedIds.contains(entry.notification.id), showHistoryActions, hints,
         m_owner.m_iconResolver, [this](uint32_t id) { m_owner.toggleNotificationExpanded(id); },
         [this](uint32_t id, bool active) { m_owner.removeNotificationEntry(id, active); },
         [this](uint32_t id, const std::string& key) { m_owner.invokeNotificationAction(id, key); }
@@ -840,7 +887,16 @@ void NotificationsTab::refreshJobs() {
            applyNotificationCardStyle(panel, scale, opacity);
          }}
     );
-    auto heading = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
+    auto heading = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs * scale});
+    if (!job.titleGlyph.empty()) {
+      heading->addChild(
+          ui::glyph({
+              .glyph = job.titleGlyph,
+              .glyphSize = Style::fontSizeBody * scale,
+              .color = titleToneColor(job.titleGlyphTone),
+          })
+      );
+    }
     heading->addChild(
         ui::label(
             {.text = job.title.empty() ? job.desktopEntry : job.title,

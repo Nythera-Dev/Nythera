@@ -650,6 +650,9 @@ namespace {
         })
     );
 
+    const float summaryMaxWidth = !hints.titleGlyph.empty()
+        ? std::max(0.0F, topTextMaxWidth - summaryFontSize(scale) - Style::spaceXs * scale)
+        : topTextMaxWidth;
     auto textColumn = ui::column(
         {
             .align = FlexAlign::Stretch,
@@ -660,7 +663,7 @@ namespace {
             .fontSize = summaryFontSize(scale),
             .fontWeight = FontWeight::Bold,
             .color = colorSpecFromRole(ColorRole::OnSurface),
-            .maxWidth = topTextMaxWidth,
+            .maxWidth = summaryMaxWidth,
             .maxLines = std::max(1, summaryLines),
         })
     );
@@ -1188,7 +1191,9 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
   const bool controlStateChanged = !previous
       || previous->suspended != job.suspended
       || previous->suspensionPending != job.suspensionPending
-      || previous->capabilities != job.capabilities;
+      || previous->capabilities != job.capabilities
+      || previous->titleGlyph != job.titleGlyph
+      || previous->titleGlyphTone != job.titleGlyphTone;
   const bool chartVisible = entry->jobExpanded && job.speedHistory.size() >= 2;
   const bool previousChartVisible = entry->jobExpanded && previous && previous->speedHistory.size() >= 2;
   const auto previousDetails = previous ? jobDetailRows(*previous, previousChartVisible) : std::vector<JobDetailRow>{};
@@ -3221,7 +3226,27 @@ InputArea* NotificationToast::buildCard(
         },
     });
   }
-  textColumn->addChild(std::move(titleLabel));
+  const std::string& titleGlyph = entry.job ? entry.job->titleGlyph : entry.presentationHints.titleGlyph;
+  const std::string& titleGlyphTone = entry.job ? entry.job->titleGlyphTone : entry.presentationHints.titleGlyphTone;
+  const float titleAreaWidth = entry.job ? textMaxWidth : topTextMaxWidth;
+  if (titleGlyph.empty()) {
+    titleLabel->setMaxWidth(titleAreaWidth);
+    textColumn->addChild(std::move(titleLabel));
+  } else {
+    const float titleGlyphSize = summaryFontSize(scale);
+    const float titleGap = Style::spaceXs * scale;
+    titleLabel->setMaxWidth(std::max(0.0F, titleAreaWidth - titleGlyphSize - titleGap));
+    auto titleRow = ui::row({.align = FlexAlign::Center, .gap = titleGap, .width = titleAreaWidth});
+    titleRow->addChild(
+        ui::glyph({
+            .glyph = titleGlyph,
+            .glyphSize = titleGlyphSize,
+            .color = presentationToneColor(titleGlyphTone),
+        })
+    );
+    titleRow->addChild(std::move(titleLabel));
+    textColumn->addChild(std::move(titleRow));
+  }
   std::unique_ptr<Flex> actionsRow;
   std::unique_ptr<Flex> inlineReplyRow;
   std::unique_ptr<Input> inlineReplyInput;

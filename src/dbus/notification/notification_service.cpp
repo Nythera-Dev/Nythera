@@ -439,6 +439,14 @@ namespace notification_dbus {
       parsed.iconTone = std::move(iconTone);
       hasAny = true;
     }
+    if (auto titleGlyph = readStr("x-nythera-title-glyph"); !titleGlyph.empty()) {
+      parsed.titleGlyph = std::move(titleGlyph);
+      hasAny = true;
+    }
+    if (auto titleGlyphTone = readStr("x-nythera-title-glyph-tone"); !titleGlyphTone.empty()) {
+      parsed.titleGlyphTone = std::move(titleGlyphTone);
+      hasAny = true;
+    }
     if (auto glyph = readStr("x-nythera-status-line-glyph"); !glyph.empty()) {
       parsed.statusLineGlyph = std::move(glyph);
       hasAny = true;

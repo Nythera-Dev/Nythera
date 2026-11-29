@@ -1,14 +1,33 @@
 #pragma once
 #include "notification/notification.h"
+#include "notification/notification_manager.h"
+#include "ui/palette.h"
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
+#include <string>
 
 enum class IslandNotificationTransition { None, ToCall, ToNotice };
 
+struct IslandNotificationGlyph {
+  std::string glyph;
+  ColorRole colorRole = ColorRole::Primary;
+};
+
+inline IslandNotificationGlyph islandNotificationGlyph(const std::optional<NotificationPresentationHints>& hints) {
+  if (hints.has_value() && !hints->titleGlyph.empty()) {
+    const ColorRole role = hints->titleGlyphTone == "error" ? ColorRole::Error : ColorRole::Primary;
+    return {.glyph = hints->titleGlyph, .colorRole = role};
+  }
+  return {.glyph = "bell", .colorRole = ColorRole::Primary};
+}
+
 inline IslandNotificationTransition islandNotificationTransition(bool call, bool queued, bool storedCall) {
-  if (call && queued) return IslandNotificationTransition::ToCall;
-  if (!call && storedCall) return IslandNotificationTransition::ToNotice;
+  if (call && queued)
+    return IslandNotificationTransition::ToCall;
+  if (!call && storedCall)
+    return IslandNotificationTransition::ToNotice;
   return IslandNotificationTransition::None;
 }
 

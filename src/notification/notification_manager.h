@@ -50,6 +50,8 @@ constexpr std::size_t kMaxNotificationActions = 6;
 
 struct NotificationPresentationHints {
   std::string iconTone;
+  std::string titleGlyph;
+  std::string titleGlyphTone;
   std::string statusLineGlyph;
   std::string statusLineTone;
   bool compactActions = false;

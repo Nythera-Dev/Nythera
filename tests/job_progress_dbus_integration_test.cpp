@@ -326,6 +326,48 @@ int main() {
     TEST_CHECK(waitFor([&] { return jobs.jobs().empty(); }));
     TEST_CHECK(addedNotifications.load() == 4);
 
+    auto adminClient = clientConnection();
+    auto adminProxy =
+        sdbus::createProxy(*adminClient, sdbus::ServiceName{kService}, sdbus::ObjectPath{"/JobViewServer"});
+    sdbus::ObjectPath adminPath;
+    adminProxy->callMethod("requestView")
+        .onInterface("org.kde.JobViewServerV2")
+        .withArguments(
+            std::string{"org.nythera.FileManager"}, std::int32_t{3},
+            std::map<std::string, sdbus::Variant>{
+                {"title", sdbus::Variant(std::string{"File operation"})},
+                {"x-nythera-title-glyph", sdbus::Variant(std::string{"shield"})},
+                {"x-nythera-title-glyph-tone", sdbus::Variant(std::string{"error"})},
+            }
+        )
+        .storeResultsTo(adminPath);
+    TEST_CHECK(waitFor([&] { return jobs.jobs().size() == 1; }));
+    TEST_CHECK(jobs.jobs().front().titleGlyph == "shield");
+    TEST_CHECK(jobs.jobs().front().titleGlyphTone == "error");
+    sendUpdate(
+        *adminClient, adminPath,
+        {
+            {"title", sdbus::Variant(std::string{"Copying files"})},
+            {"infoMessage", sdbus::Variant(std::string{"Preparing Administrator operation…"})},
+            {"suspended", sdbus::Variant(true)},
+        }
+    );
+    TEST_CHECK(waitFor([&] { return jobs.jobs().front().suspended; }));
+    TEST_CHECK(jobs.jobs().front().titleGlyph == "shield");
+    TEST_CHECK(jobs.jobs().front().titleGlyphTone == "error");
+    std::uint32_t latestNotificationId = 0;
+    const int captureToken = notifications.addEventCallback([&](const Notification& n, NotificationEvent event) {
+      if (event == NotificationEvent::Added)
+        latestNotificationId = n.id;
+    });
+    terminate(*adminClient, adminPath, 0, "1 file copied to /root");
+    TEST_CHECK(waitFor([&] { return jobs.jobs().empty() && latestNotificationId != 0; }));
+    const auto adminTerminalHints = notifications.presentationHints(latestNotificationId);
+    TEST_CHECK(adminTerminalHints.has_value());
+    TEST_CHECK(adminTerminalHints->titleGlyph == "shield");
+    TEST_CHECK(adminTerminalHints->titleGlyphTone == "error");
+    notifications.removeEventCallback(captureToken);
+
     auto disconnectingClient = clientConnection();
     (void)registerJob(*disconnectingClient, 1);
     TEST_CHECK(waitFor([&] { return jobs.jobs().size() == 1; }));
@@ -344,6 +386,8 @@ int main() {
     {
       const std::map<std::string, sdbus::Variant> hints{
           {"x-nythera-icon-tone", sdbus::Variant(std::string{"success"})},
+          {"x-nythera-title-glyph", sdbus::Variant(std::string{"shield"})},
+          {"x-nythera-title-glyph-tone", sdbus::Variant(std::string{"error"})},
           {"x-nythera-status-line-glyph", sdbus::Variant(std::string{"check"})},
           {"x-nythera-status-line-tone", sdbus::Variant(std::string{"success"})},
           {"x-nythera-action-style", sdbus::Variant(std::string{"compact"})},
@@ -357,6 +401,8 @@ int main() {
       const auto parsed = notifications.presentationHints(id);
       TEST_CHECK(parsed.has_value());
       TEST_CHECK(parsed->iconTone == "success");
+      TEST_CHECK(parsed->titleGlyph == "shield");
+      TEST_CHECK(parsed->titleGlyphTone == "error");
       TEST_CHECK(parsed->statusLineGlyph == "check");
       TEST_CHECK(parsed->statusLineTone == "success");
       TEST_CHECK(parsed->compactActions);
