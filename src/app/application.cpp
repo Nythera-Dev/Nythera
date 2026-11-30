@@ -5,7 +5,7 @@
 #include "config/config_types.h"
 #include "core/build_info.h"
 #include "core/deferred_call.h"
-#include "core/log.h"
+#include "core/log_file.h"
 #include "dbus/accounts/accounts_service.h"
 #include "dbus/idle/screensaver_poll_source.h"
 #include "dbus/idle/screensaver_service.h"
@@ -46,7 +46,6 @@
 #include "shell/session/session_ipc.h"
 #include "shell/session/session_panel.h"
 #include "shell/setup_wizard/setup_wizard_panel.h"
-#include "ui/tooltip/tooltip_manager.h"
 #include "shell/tray/tray_drawer_panel.h"
 #include "shell/wallpaper/panel/wallpaper_panel.h"
 #include "shell/workspace_map/workspace_map_window.h"
@@ -59,6 +58,7 @@
 #include "ui/dialogs/file_dialog.h"
 #include "ui/dialogs/glyph_picker_dialog.h"
 #include "ui/dialogs/search_picker_popup.h"
+#include "ui/tooltip/tooltip_manager.h"
 
 #include <chrono>
 #include <cstring>
@@ -161,7 +161,7 @@ Application::~Application() {
 }
 
 void Application::run(const std::function<void()>& startupReadyCallback) {
-  initLogFile();
+  initLogFile({.application = "nythera-shell", .basename = "nythera"});
   initLogLevelFromEnvironment();
   kLog.info("nythera {}", nythera::build_info::displayVersion());
   // Claim the tray watcher name first. The tray UI itself is wired up later.
@@ -249,7 +249,8 @@ void Application::run(const std::function<void()>& startupReadyCallback) {
 
   m_mainLoop = std::make_unique<MainLoop>(
       m_wayland, [this] { return currentPollSources(); }, [] { return s_shutdownRequested.load(); },
-      [this] { m_bar.closeAllInstances(); }, [] { s_shutdownRequested = true; });
+      [this] { m_bar.closeAllInstances(); }, [] { s_shutdownRequested = true; }
+  );
   if (startupReadyCallback) {
     startupReadyCallback();
   }
