@@ -1211,14 +1211,6 @@ namespace settings {
     );
     hazeMode.visibleWhen = [](const Config& c) { return c.shell.panel.hazeEnabled; };
     entries.push_back(std::move(hazeMode));
-    auto hazeBackground = makeEntry(
-        SettingsSection::Haze, "general", tr("settings.schema.panels.haze-background.label"),
-        tr("settings.schema.panels.haze-background.description"), {"shell", "panel", "haze_background"},
-        asSegmented(enumSelect(kPanelHazeBackgrounds, cfg.shell.panel.hazeBackground)),
-        "nebula haze opaque transparent desktop background"
-    );
-    hazeBackground.visibleWhen = [](const Config& c) { return c.shell.panel.hazeEnabled; };
-    entries.push_back(std::move(hazeBackground));
 
     std::map<std::string, std::string> hazeProfiles;
     for (const auto& descriptor : kHazeSurfaces)
@@ -1257,7 +1249,9 @@ namespace settings {
     auto snapshotStrength = makeEntry(
         SettingsSection::Panels, "effects", tr("settings.schema.panels.snapshot-blur-strength.label"),
         tr("settings.schema.panels.snapshot-blur-strength.description"), {"shell", "panel", "snapshot_blur_strength"},
-        sliderFor(cfg.shell.panel.snapshotBlurStrength, nythera::config::schema::kPanelSnapshotBlurStrengthRange, false),
+        sliderFor(
+            cfg.shell.panel.snapshotBlurStrength, nythera::config::schema::kPanelSnapshotBlurStrengthRange, false
+        ),
         "snapshot screenshot capture blur strength radius"
     );
     snapshotStrength.visibleWhen = [](const Config& c) { return c.shell.panel.snapshotBlur; };
@@ -1753,19 +1747,26 @@ namespace settings {
       p.push_back("bar_chamfer");
       auto chamfer = makeEntry(
           SettingsSection::Desktop, "screen-wrap", "Bar Soft Chamfer",
-          "Move Screen Wrap island top corners outwards to form 45-degree sides",
-          p, ToggleSetting{frame.barChamfer}, "bar island chamfer"
+          "Move Screen Wrap island top corners outwards to form 45-degree sides", p, ToggleSetting{frame.barChamfer},
+          "bar island chamfer"
       );
       chamfer.visibleWhen = [](const Config& c) { return c.shell.screenWrap.enabled; };
       entries.push_back(std::move(chamfer));
-      for (const auto& [key, label, description, value] : {
-               std::tuple{"chamfer_upper", "Chamfer Upper Curvature", "Smooth the outward join to the frame; logical pixels", frame.chamferUpper},
-               std::tuple{"chamfer_lower", "Chamfer Lower Curvature", "Round the join to the island edge; logical pixels", frame.chamferLower}}) {
+      for (const auto& [key, label, description, value] :
+           {std::tuple{
+                "chamfer_upper", "Chamfer Upper Curvature", "Smooth the outward join to the frame; logical pixels",
+                frame.chamferUpper
+            },
+            std::tuple{
+                "chamfer_lower", "Chamfer Lower Curvature", "Round the join to the island edge; logical pixels",
+                frame.chamferLower
+            }}) {
         p = path;
         p.push_back(key);
-        auto entry = makeEntry(SettingsSection::Desktop, "screen-wrap", label, description, p,
-                               SliderSetting{static_cast<float>(value), 0.0F, 100.0F, 1.0F, true},
-                               "screen wrap bar chamfer curvature");
+        auto entry = makeEntry(
+            SettingsSection::Desktop, "screen-wrap", label, description, p,
+            SliderSetting{static_cast<float>(value), 0.0F, 100.0F, 1.0F, true}, "screen wrap bar chamfer curvature"
+        );
         entry.visibleWhen = [](const Config& c) { return c.shell.screenWrap.enabled && c.shell.screenWrap.barChamfer; };
         entries.push_back(std::move(entry));
       }
@@ -1793,7 +1794,8 @@ namespace settings {
                 ? "Space from the frame rail where no bar adjoins this corner; logical pixels"
                 : control.key == std::string_view("clearance")
                 ? "Extra window space beyond the frame; zero adds no extra clearance"
-                : "Shared display frame setting for all bars; logical pixels", p,
+                : "Shared display frame setting for all bars; logical pixels",
+            p,
             SliderSetting{
                 static_cast<float>(control.value), control.key == std::string_view("width") ? 1.0F : 0.0F,
                 static_cast<float>(control.maximum), 1.0F, true

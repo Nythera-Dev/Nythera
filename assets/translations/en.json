@@ -2978,10 +2978,6 @@
           "label": "Haze animation",
           "description": "Keep the nebula haze still or let it drift slowly"
         },
-        "haze-background": {
-          "label": "Haze background",
-          "description": "Show the desktop through haze backgrounds while keeping panel content opaque"
-        },
         "snapshot-blur": {
           "label": "Snapshot Blur",
           "description": "Capture the desktop once when a panel opens and keep a blurred, frozen backdrop until it closes. Off uses the normal panel backdrop."

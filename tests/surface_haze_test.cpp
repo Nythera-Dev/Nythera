@@ -15,7 +15,7 @@ int main() {
   using namespace std::chrono_literals;
   auto& service = SurfaceHaze::instance();
   int first = 0, second = 0, firstTicks = 0, secondTicks = 0, changes = 0;
-  service.configure(true, true, false, {{"polkit", false}});
+  service.configure(true, true, {{"polkit", false}});
   service.attach(
       &first, "launcher",
       [&](float dt) {
@@ -25,7 +25,7 @@ int main() {
       [&] { ++changes; }
   );
   service.attach(&second, "notifications", [&](float) { ++secondTicks; }, [] {});
-  service.configure(true, true, false, {{"polkit", false}});
+  service.configure(true, true, {{"polkit", false}});
   TEST_CHECK(changes == 0); // unrelated config reloads must not invalidate surfaces
   TEST_CHECK(service.style("launcher", 0, 1).enabled);
   TEST_CHECK(!service.style("polkit", 0, 2).enabled);
@@ -43,13 +43,13 @@ int main() {
   std::this_thread::sleep_for(36ms);
   TimerManager::instance().tick();
   TEST_CHECK(firstTicks == 1 && secondTicks == 1);
-  service.configure(true, false, true, {});
+  service.configure(true, false, {});
   service.setReady(&first, true);
   TEST_CHECK(!service.timerActive());
-  TEST_CHECK(service.style("launcher", 4, 1).transparent);
-  service.configure(false, true, false, {});
+  TEST_CHECK(service.style("launcher", 4, 1).enabled);
+  service.configure(false, true, {});
   TEST_CHECK(!service.style("launcher", 4, 1).enabled && !service.timerActive());
-  service.configure(true, true, false, {{"launcher", false}});
+  service.configure(true, true, {{"launcher", false}});
   service.setReady(&first, true);
   service.setReady(&second, true);
   std::this_thread::sleep_for(36ms);
@@ -76,28 +76,25 @@ int main() {
   TEST_CHECK(!content.style().surfaceBackground);
 
   // Settings decoration changes only under its own enabled profile, including
-  // static/opaque mode. Disabling another surface must not change this policy.
+  // static mode. Disabling another surface must not change this policy.
   Config config;
   config.shell.panel.hazeSurfaces["launcher"] = false;
   for (auto mode : {PanelHazeMode::Static, PanelHazeMode::Animated}) {
-    for (auto background : {PanelHazeBackground::Opaque, PanelHazeBackground::Transparent}) {
-      config.shell.panel.hazeMode = mode;
-      config.shell.panel.hazeBackground = background;
-      config.shell.panel.hazeEnabled = true;
-      config.shell.panel.hazeSurfaces.erase("settings");
-      TEST_CHECK(settings::settingsHazeEnabled(config));
-      config.shell.settingsWindowTranslucent = false;
-      TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == .4F);
-      config.shell.panel.hazeSurfaces["settings"] = false;
-      TEST_CHECK(!settings::settingsHazeEnabled(config));
-      TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 1);
-      config.shell.panel.hazeSurfaces["settings"] = true;
-      config.shell.panel.hazeEnabled = false;
-      TEST_CHECK(!settings::settingsHazeEnabled(config));
-      TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 1);
-      config.shell.settingsWindowTranslucent = true;
-      TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 0);
-    }
+    config.shell.panel.hazeMode = mode;
+    config.shell.panel.hazeEnabled = true;
+    config.shell.panel.hazeSurfaces.erase("settings");
+    TEST_CHECK(settings::settingsHazeEnabled(config));
+    config.shell.settingsWindowTranslucent = false;
+    TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == .4F);
+    config.shell.panel.hazeSurfaces["settings"] = false;
+    TEST_CHECK(!settings::settingsHazeEnabled(config));
+    TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 1);
+    config.shell.panel.hazeSurfaces["settings"] = true;
+    config.shell.panel.hazeEnabled = false;
+    TEST_CHECK(!settings::settingsHazeEnabled(config));
+    TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 1);
+    config.shell.settingsWindowTranslucent = true;
+    TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 0);
   }
   auto cardStyle = [](const Node& card) {
     for (const auto& child : card.children())
@@ -111,8 +108,11 @@ int main() {
   auto* body = settings::addSettingsCard(hazeCards, "Haze", 1, true);
   std::unordered_set<std::string> expanded;
   (void)settings::addSettingsGroupCard({
-      .parent = groupedCards, .group = "general", .title = "General",
-      .expandedGroups = expanded, .hazeEnabled = true,
+      .parent = groupedCards,
+      .group = "general",
+      .title = "General",
+      .expandedGroups = expanded,
+      .hazeEnabled = true,
   });
   auto normal = cardStyle(*normalCards.children().front());
   const auto light = cardStyle(*hazeCards.children().front());

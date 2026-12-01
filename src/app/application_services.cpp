@@ -21,10 +21,10 @@
 #include "dbus/network/network_manager_service.h"
 #include "dbus/network/network_secret_agent.h"
 #include "dbus/network/wpa_supplicant_service.h"
+#include "dbus/notification/job_progress_service.h"
 #include "dbus/notification/kde_notification_client.h"
 #include "dbus/notification/notification_dbus_host.h"
 #include "dbus/notification/notification_service.h"
-#include "dbus/notification/job_progress_service.h"
 #include "dbus/polkit/polkit_agent.h"
 #include "dbus/polkit/polkit_poll_source.h"
 #include "dbus/polkit/polkit_session_support.h"
@@ -67,7 +67,6 @@
 #include "shell/session/session_panel.h"
 #include "shell/setup_wizard/setup_wizard_panel.h"
 #include "shell/test/test_panel.h"
-#include "ui/tooltip/tooltip_manager.h"
 #include "shell/tray/tray_drawer_panel.h"
 #include "shell/wallpaper/panel/wallpaper_panel.h"
 #include "shell/wallpaper/wallpaper_paths.h"
@@ -80,6 +79,7 @@
 #include "ui/app_icon_colorization.h"
 #include "ui/controls/input.h"
 #include "ui/style.h"
+#include "ui/tooltip/tooltip_manager.h"
 
 #include <algorithm>
 #include <chrono>
@@ -544,7 +544,7 @@ void Application::initStyleThemeAndWayland() {
     SurfaceHaze::instance().configure(
         panel.hazeEnabled,
         panel.hazeMode == PanelHazeMode::Animated && m_configService.config().shell.animation.enabled,
-        panel.hazeBackground == PanelHazeBackground::Transparent, panel.hazeSurfaces
+        panel.hazeSurfaces
     );
   };
   auto applyStyleConfig = [this, lastCornerRadiusScale = std::numeric_limits<float>::quiet_NaN()] mutable {

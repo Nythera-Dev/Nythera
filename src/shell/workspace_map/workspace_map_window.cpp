@@ -7,9 +7,9 @@
 #include "i18n/i18n.h"
 #include "render/animation/surface_haze.h"
 #include "render/render_context.h"
-#include "ui/tooltip/tooltip_manager.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
+#include "ui/tooltip/tooltip_manager.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -136,14 +136,11 @@ void WorkspaceMapWindow::prepareFrame(bool update, bool layout) {
     m_surface->setSceneRoot(m_scene.get());
     layout = update = true;
   }
-  float backingOpacity = m_config.config().shell.settingsWindowTranslucent ? 0.8F : 1.0F;
-  const auto haze = SurfaceHaze::instance().style("workspace-map-window", 0, 0);
-  if (haze.enabled && haze.transparent) {
-    // Retain the map prototype's Soft/Glass transparency baseline.
-    backingOpacity = std::min(
-        0.8F, detachedPanelBackgroundOpacityForTransparencyMode(m_config.config().shell.panel.transparencyMode)
-    );
-  }
+  const float backingOpacity = m_config.config().shell.settingsWindowTranslucent
+      ? std::min(
+            0.8F, detachedPanelBackgroundOpacityForTransparencyMode(m_config.config().shell.panel.transparencyMode)
+        )
+      : 1.0F;
   m_background->setFill(colorSpecFromRole(ColorRole::Surface, backingOpacity));
   if (update)
     m_map->update(renderer);

@@ -568,7 +568,6 @@ location = "https://example.invalid/bad"
     c.shell.panel.hazeMode = PanelHazeMode::Static;
     c.shell.panel.hazeEnabled = false;
     c.shell.panel.hazeSurfaces = {{"launcher", false}, {"notifications", true}, {"author/plugin:panel", false}};
-    c.shell.panel.hazeBackground = PanelHazeBackground::Transparent;
     c.shell.panel.snapshotBlurStrength = 7.0F;
     c.shell.panel.floatingLayer = "top";
     c.shell.panel.launcherPlacement = PanelPlacement::Floating;
@@ -1565,36 +1564,25 @@ widget_spacing = 8
 
   {
     const ShellConfig defaults;
-    if (!defaults.panel.hazeEnabled
-        || defaults.panel.hazeMode != PanelHazeMode::Animated
-        || defaults.panel.hazeBackground != PanelHazeBackground::Opaque)
-      fail("panel haze defaults must remain animated and opaque");
-    // Both settings must persist independently, including transparent/static.
+    if (!defaults.panel.hazeEnabled || defaults.panel.hazeMode != PanelHazeMode::Animated)
+      fail("panel haze defaults must remain enabled and animated");
     for (const auto& mode : kPanelHazeModes) {
-      for (const auto& background : kPanelHazeBackgrounds) {
-        ShellConfig shell;
-        shell.panel.hazeMode = mode.value;
-        shell.panel.hazeBackground = background.value;
-        const auto table = writeTable(shell, shellSchema());
-        ShellConfig restored;
-        Diagnostics diagnostics;
-        readInto(table, restored, shellSchema(), "shell", diagnostics);
-        if (restored.panel.hazeMode != mode.value || restored.panel.hazeBackground != background.value)
-          fail("panel haze mode/background lost independence during round-trip");
-      }
+      ShellConfig shell;
+      shell.panel.hazeMode = mode.value;
+      const auto table = writeTable(shell, shellSchema());
+      ShellConfig restored;
+      Diagnostics diagnostics;
+      readInto(table, restored, shellSchema(), "shell", diagnostics);
+      if (restored.panel.hazeMode != mode.value)
+        fail("panel haze mode lost during round-trip");
     }
     ShellConfig shell;
     Diagnostics diagnostics;
-    readInto(
-        toml::parse("[panel]\nhaze_mode = 'fast'\nhaze_background = 'invisible'\n"), shell, shellSchema(), "shell",
-        diagnostics
-    );
-    if (shell.panel.hazeMode != defaults.panel.hazeMode
-        || shell.panel.hazeBackground != defaults.panel.hazeBackground
-        || diagnostics.entries.size() != 2)
+    readInto(toml::parse("[panel]\nhaze_mode = 'fast'\n"), shell, shellSchema(), "shell", diagnostics);
+    if (shell.panel.hazeMode != defaults.panel.hazeMode || diagnostics.entries.size() != 1)
       fail("invalid panel haze values must warn and retain safe defaults");
     const auto entries = settings::buildSettingsRegistry(Config{}, nullptr, nullptr);
-    for (const auto* name : {"haze_enabled", "haze_mode", "haze_background"}) {
+    for (const auto* name : {"haze_enabled", "haze_mode"}) {
       const std::vector<std::string> path{"shell", "panel", name};
       const auto entry = std::ranges::find(entries, path, &settings::SettingEntry::path);
       if (entry == entries.end())
