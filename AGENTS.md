@@ -2,22 +2,11 @@
 
 Repository-specific guidance supplementing global agent instructions. Follow global rules alongside this document; do not treat this file as replacing them.
 
-## Engineering Philosophy
+See the [Nythera Knowledge Base](https://github.com/Nythera-Dev/NytheraKnowledgeBase) for shared decisions and context. This file remains authoritative for this repository’s agent workflow.
 
-**Practical engineering and acceptable risk.**
+## Engineering philosophy
 
-Nythera is designed to be lightweight, responsive, reliable and maintainable. It is not an enterprise-grade security product.
-
-- Prefer established, proven approaches over unnecessarily complex custom solutions.
-- Evaluate safeguards against realistic risks, not every theoretically possible edge case.
-- Balance safety against performance, compatibility, complexity and maintenance costs.
-- Prefer stronger guarantees where readily available, with practical fallbacks where appropriate.
-- Do not sacrifice everyday functionality to eliminate exceedingly rare risks without clear justification.
-- Treat explicitly accepted risks as settled engineering decisions, not outstanding defects.
-- Benchmark potentially expensive safeguards before recommending or implementing them.
-- Do not expand agreed safety requirements without approval.
-
-The objective is reliable software for everyday use, not absolute guarantees at any cost.
+Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven approaches and practical fallbacks to unnecessary complexity. Judge safeguards against realistic risks and their costs to performance, compatibility, usability and maintenance; benchmark potentially expensive ones. Respect accepted risks and do not expand agreed safeguards without approval.
 
 ## Common development rules
 
@@ -77,7 +66,7 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 - Preserve upstream functionality and approved Nythera design decisions: floating islands, dynamic bars, screen wrapping, configurable styling, and dark sci-fi/fantasy aesthetics. Do not reinterpret approved behaviour or introduce unrelated redesigns.
 - Distinguish Nythera-owned identifiers from Umbriel-owned integration contracts before renaming or modifying them.
 - **Asset ownership:** `nythera-shell` owns Shell-specific artwork, branding, templates, and Shell-specific translations in `assets/`, while shared Nythera fonts, Tabler glyph metadata, and shared library translations are owned and resolved by **NytheraLib**.
-- **Live UI verification:** Use `nythera restart` only after successful build/applicable tests, when necessary and explicitly authorised to interrupt the active shell. Never restart during a locked session or after a failed build/test. The user's visual review can be the final acceptance check; do not equate compilation with visual verification.
+- **Visual and manual acceptance is maintainer-only.** Do not open a separate desktop preview for acceptance. Report the normal Dev build and applicable automated tests without claiming visual verification. Use `nythera restart` only when necessary and explicitly authorised, after a successful build and applicable tests. Never restart during a locked session or after a failed build/test. Follow the Shell restart safety rule above.
 
 ## Cross-repository dependencies (NytheraLib)
 
@@ -90,7 +79,7 @@ The objective is reliable software for everyday use, not absolute guarantees at 
 | Change                                                                                    | Default validation                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Documentation or comments only                                                            | `git diff --check`; run `just format-docs-check` when Markdown structure or syntax changes. No C++ build/tests.                                                                                                      |
-| Pure UI styling, spacing, geometry or animations                                          | Incremental `just build` if C++ changed; visual inspection in the real shell only if an appropriate working session is available and it adds value. Do not run the entire test suite or fabricate mock visual tests. |
+| Pure UI styling, spacing, geometry or animations                                          | Incremental `just build` if C++ changed. Leave visual acceptance to the maintainer. Do not run the entire test suite or fabricate mock visual tests. |
 | Normal C++ behaviour changes                                                              | Incremental `just build`; run only directly related Meson tests using `meson test -C build-debug <test-name> --print-errorlogs`.                                                                                     |
 | Configuration, persistence, parsing, security or nontrivial state transitions             | Incremental build and directly relevant tests; add a focused regression test when it protects a deterministic, meaningful contract not already covered.                                                              |
 | Public headers, shared UI primitives, event loop, rendering backend or broad architecture | Incremental build plus a reasoned selection of affected tests; expand to full suite only when impact cannot be bounded.                                                                                              |
