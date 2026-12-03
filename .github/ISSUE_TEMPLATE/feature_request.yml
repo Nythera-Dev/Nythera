@@ -1,13 +1,13 @@
 name: Feature Request
 description: Suggest an improvement, new feature, or enhancement for Nythera
 title: "[FEATURE] "
-labels: ["feature"]
+labels: ["enhancement"]
 
 body:
   - type: markdown
     attributes:
       value: |
-        Nythera core keeps a narrow scope. Read [SCOPE.md](https://github.com/noctalia-dev/noctalia/blob/main/SCOPE.md) before opening a request. Ideas and questions are faster on [Discord](https://discord.noctalia.dev). Requests that belong in a plugin or fall outside scope are closed with a pointer, which is not a verdict on the idea.
+        Nythera core keeps a narrow scope. Read [SCOPE.md](https://github.com/Nythera-Dev/Nythera-Shell/blob/dev/SCOPE.md) before opening a request. Ideas and questions are faster on [Discord](https://discord.noctalia.dev). Requests that belong in a plugin or fall outside scope are closed with a pointer, which is not a verdict on the idea.
 
   - type: checkboxes
     id: submission-checklist
@@ -37,6 +37,44 @@ body:
         - Integration support
         - Documentation improvement
         - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: components
+    attributes:
+      label: Affected components
+      options:
+        - Bar & widgets
+        - Dynamic island
+        - Launcher
+        - Dock & window management
+        - Notifications
+        - Lock screen & session
+        - Settings & control center
+        - Compositor integration
+        - Desktop & wallpaper
+        - Input & shortcuts
+        - Theming & appearance
+        - System integrations
+        - Build & packaging
+        - Performance
+        - Accessibility
+        - NytheraLib integration
+      multiple: true
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - Critical
+        - High
+        - Normal
+        - Low
+      default: 2
     validations:
       required: true
 

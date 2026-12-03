@@ -20,11 +20,17 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 ### Build, formatting and validation safeguards
 
 - Use the existing `build-debug/` directory (`debugoptimized` default) and incremental `just build` (which configures if necessary; do not run `just configure` before every build).
+
 - Do not run `just rebuild`, `just clean`, ASan, release builds, full `just lint`, or full `just test` by default.
+
 - Format **only touched C++ files** under `src/` and `tests/` with the project's configured `clang-format` version (22+). Do not run repo-wide `just format-code` for narrow changes.
+
 - Prefer focused `clang-tidy -p build-debug --warnings-as-errors='*' <touched-files>` when lint is warranted; whole-tree `just lint` is an explicit-request/CI operation.
+
 - For docs, use the repository remark formatter or `just format-docs-check` when Markdown structure or syntax changes; note that the docs recipe may install its pinned local npm dependencies.
+
 - Before a targeted Meson test, use `meson test -C build-debug --list` once if the exact test name is unknown, then run `meson test -C build-debug <test-name> --print-errorlogs`. Add a focused isolated regression test when protecting a deterministic contract not already covered; do not invent arbitrary tests merely to tick a box.
+
 - **Review before finishing:** Run `git diff --check`, review the changed-file list and focused diff, check affected architectural invariants, and report actual checks run, scope, and unresolved items. Never cite unverified claims or inferred test passes.
 
 - **Runtime compatibility during coordinated changes:** Before changing shared assets, resource layouts, public library interfaces or other files consumed at runtime, account for currently running applications and any subprocesses/helpers they may launch. Preserve compatibility with the active runtime until the coordinated build, installation and authorised restart are complete. If compatibility cannot be maintained, stop before the incompatible change and agree a safe transition and recovery plan with the maintainer. Validate affected runtime paths, including security-critical helpers where relevant, before removing temporary compatibility measures. Never weaken authentication or other safety checks to conceal a deployment mismatch.
@@ -76,16 +82,16 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 
 ## Choose validation by change type
 
-| Change                                                                                    | Default validation                                                                                                                                                                                                   |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documentation or comments only                                                            | `git diff --check`; run `just format-docs-check` when Markdown structure or syntax changes. No C++ build/tests.                                                                                                      |
-| Pure UI styling, spacing, geometry or animations                                          | Incremental `just build` if C++ changed. Leave visual acceptance to the maintainer. Do not run the entire test suite or fabricate mock visual tests. |
-| Normal C++ behaviour changes                                                              | Incremental `just build`; run only directly related Meson tests using `meson test -C build-debug <test-name> --print-errorlogs`.                                                                                     |
-| Configuration, persistence, parsing, security or nontrivial state transitions             | Incremental build and directly relevant tests; add a focused regression test when it protects a deterministic, meaningful contract not already covered.                                                              |
-| Public headers, shared UI primitives, event loop, rendering backend or broad architecture | Incremental build plus a reasoned selection of affected tests; expand to full suite only when impact cannot be bounded.                                                                                              |
-| Translation key additions or renames                                                      | `python3 tools/i18n-check.py` plus change-relevant checks. Edit the English catalogue only unless explicitly tasked otherwise.                                                                                       |
-| Palette role/alpha changes                                                                | `just role-alpha-check` plus relevant checks.                                                                                                                                                                        |
-| CI/workflow scripts                                                                       | `just test-workflows` when relevant; no C++ build unless build logic changes.                                                                                                                                        |
+| Change                                                                                    | Default validation                                                                                                                                           |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Documentation or comments only                                                            | `git diff --check`; run `just format-docs-check` when Markdown structure or syntax changes. No C++ build/tests.                                              |
+| Pure UI styling, spacing, geometry or animations                                          | Incremental `just build` if C++ changed. Leave visual acceptance to the maintainer. Do not run the entire test suite or fabricate mock visual tests.         |
+| Normal C++ behaviour changes                                                              | Incremental `just build`; run only directly related Meson tests using `meson test -C build-debug <test-name> --print-errorlogs`.                             |
+| Configuration, persistence, parsing, security or nontrivial state transitions             | Incremental build and directly relevant tests; add a focused regression test when it protects a deterministic, meaningful contract not already covered.      |
+| Public headers, shared UI primitives, event loop, rendering backend or broad architecture | Incremental build plus a reasoned selection of affected tests; expand to full suite only when impact cannot be bounded.                                      |
+| Translation key additions or renames                                                      | `python3 tools/i18n-check.py` plus change-relevant checks. Edit the English catalogue only unless explicitly tasked otherwise.                               |
+| Palette role/alpha changes                                                                | `just role-alpha-check` plus relevant checks.                                                                                                                |
+| CI/workflow changes                                                                       | Validate workflow syntax and triggers with `actionlint` when available; run any focused tests for retained scripts. No C++ build unless build logic changes. |
 
 ## Working with project documentation
 

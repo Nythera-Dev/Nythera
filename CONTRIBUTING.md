@@ -17,7 +17,7 @@ Nythera is an experimental personal fork. Please discuss significant changes bef
 
 - Direct Wayland + OpenGL ES only -- no toolkit overhead
 - Minimal scene graph, domain-specific to shell UI
-- Packaging should work across all major Linux distros: Arch, Fedora, Gentoo, Debian, Void, openSUSE
+- Nythera targets Arch Linux; packaging and CI prioritise Arch.
 
 ## Stack
 
@@ -62,11 +62,11 @@ Run `just format` before committing and `just format-check` to check. Both run a
 
 Code formatting accepts [clang-format](https://clang.llvm.org/docs/ClangFormat.html) 22 or newer and covers `src/` and `tests/`. The code recipes reject formatter versions older than 22 and print the version in use.
 
-CI runs `just format-code-check` on Arch with clang-format 22. Newer versions may produce different formatting, so a local check with a newer formatter does not guarantee CI will pass. Use version 22 to reproduce or resolve CI formatting failures.
+CI does not enforce code formatting. For consistent local formatting, use clang-format 22; newer versions may produce different output. Run `just format-code-check` locally to check without modifying files.
 
-For CI parity, install `clang22` on Arch or `clang-tools-extra` on Fedora 44. If your distribution installs Clang 22 outside the default PATH, prepend its binary directory when running either recipe, for example `PATH=/usr/lib/llvm22/bin:$PATH just format-code-check` on Arch. Keep editor formatting on the same version as your command-line formatter.
+On Arch, install `clang22`. If Clang 22 is outside the default PATH, prepend its binary directory when running the formatter, for example `PATH=/usr/lib/llvm22/bin:$PATH just format-code-check`. Keep editor formatting on the same version as your command-line formatter.
 
-Markdown and MDX files are formatted by `tools/remark/format.mjs`, which parses them with the same remark plugins as the docs site (MDX, GFM, directives, custom heading ids, frontmatter) plus math, so it reads every file as the site and GitHub render it. Its dependencies are pinned in `tools/remark/package-lock.json`; the docs recipes need Node.js and npm and install them into `tools/remark/node_modules` on first use. Do not hard-wrap prose: the formatter writes each paragraph, list item, and table cell on one line, keeping GitHub alert markers (`> [!NOTE]`) on their own line. It refuses to write a result whose parsed document differs from the input beyond whitespace. CI runs `just format-docs-check`.
+Markdown and MDX files are formatted by `tools/remark/format.mjs`, which parses them with the same remark plugins as the docs site (MDX, GFM, directives, custom heading ids, frontmatter) plus math, so it reads every file as the site and GitHub render it. Its dependencies are pinned in `tools/remark/package-lock.json`; the docs recipes need Node.js and npm and install them into `tools/remark/node_modules` on first use. Do not hard-wrap prose: the formatter writes each paragraph, list item, and table cell on one line, keeping GitHub alert markers (`> [!NOTE]`) on their own line. It refuses to write a result whose parsed document differs from the input beyond whitespace. Use `just format-docs-check` as an optional local check; documentation formatting is not enforced in CI.
 
 For editor integration, `just configure` creates a root `compile_commands.json` symlink to the selected Meson build directory. Run `just configure`, `just configure release`, or `just configure asan` for the build mode you want clangd to use.
 
@@ -82,7 +82,15 @@ clang-tidy -p build-debug --warnings-as-errors='*' <touched .cpp files...>
 
 Headers are linted through the `.cpp` files that include them. Fix every finding before opening a pull request.
 
-sdbus-c++ async reply handlers take the error as `std::optional<sdbus::Error>` by value. sdbus-c++ releases before 2.3 (shipped by Fedora 44, Debian 13, and Ubuntu 26.04) do not recognize a `const&` error parameter, so the code fails to compile there even though it builds on Arch. Suppress the resulting clang-tidy finding on that lambda with `// NOLINT(performance-unnecessary-value-param)`. The `Build (Fedora 44)` CI job guards this.
+sdbus-c++ async reply handlers take the error as `std::optional<sdbus::Error>` by value. Preserve that API-compatible signature and suppress the resulting clang-tidy finding with `// NOLINT(performance-unnecessary-value-param)`.
+
+## CI, versions, and packages
+
+Pull requests to `dev` and pushes to `dev` use NytheraLib's shared Arch package validation and exact-build NytheraLib artefact reuse. Shell validation includes its debug tests and clang-tidy. A separate CI job runs the palette role alpha unit tests and check across Shell and NytheraLib. Code and documentation formatting remain available through the local `just` recipes, without mandatory CI enforcement.
+
+Develop on `dev`. GitHub is the canonical remote; push `github/dev` first, then mirror the same `dev` head to `gitgud/dev` and verify both heads. Release Please manages each repository's version PR independently from `dev`. Approved package snapshots are validated and published from `testing`; promote a `dev` snapshot to `testing` only through the maintainer's release process.
+
+The tag-triggered GitHub release workflow is retained for future use but currently has no triggers. It cannot run until its trigger is explicitly re-enabled.
 
 ### Naming Conventions
 

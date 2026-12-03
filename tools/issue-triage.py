@@ -60,15 +60,14 @@ REPLY_RETEST = AUTOMATED_NOTE + (
     "Hi, and thanks for the report! We are going through older bug reports, and this one was filed "
     "against {version} while the latest release is {latest}. Even if you commented recently, a lot "
     "has changed since, so it may already be fixed. Could you give {latest} a try and let us know "
-    "whether it still happens? If we do not hear back within 14 days, this issue will be closed "
-    "automatically. No hard feelings, you can reopen it or comment at any time."
+    "whether it still happens? No hard feelings if you cannot retest; you can reopen it or comment "
+    "at any time."
 )
 REPLY_NEEDS_INFO = AUTOMATED_NOTE + (
     "Hi, and thanks for the report! We are missing a few details to be able to act on it. Could you "
     "tell us which Nythera version you run (the latest release is {latest}), your compositor, the "
-    "steps to reproduce, and the logs from the terminal where Nythera was started? If we do not "
-    "hear back within 14 days, this issue will be closed automatically. You can reopen it or comment "
-    "at any time."
+    "steps to reproduce, and the logs from the terminal where Nythera was started? You can reopen "
+    "it or comment at any time."
 )
 REPLY_FIXED_TAGGED = AUTOMATED_NOTE + (
     "Good news: this was fixed in {sha} and shipped in {tag}, so we are closing it as completed. If "
@@ -101,7 +100,6 @@ MANAGED_LABELS = {
     "needs-retest": ("fbca04", "Reporter should retest on the latest release"),
     "out-of-scope": ("cfd3d7", "Declined per SCOPE.md"),
     "duplicate": ("cfd3d7", "Duplicate of another issue"),
-    "stale": ("ededed", "No activity, closing soon"),
 }
 
 CLOSE_ACTIONS = {"fixed", "out-of-scope", "plugin", "duplicate"}

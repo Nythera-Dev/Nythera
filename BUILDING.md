@@ -1,6 +1,6 @@
 # Building Nythera from source
 
-This guide covers source dependencies, distro-specific package installation, build modes, and install layouts. Nythera is experimental and does not yet have its own packaged releases. The commands below reflect the current source tree.
+Nythera targets Arch Linux. This guide covers source dependencies, distro-specific package installation, build modes, and install layouts; instructions for other distributions are best-effort source-build notes, not packaging or CI support commitments. Nythera is experimental and does not yet have its own packaged releases. The commands below reflect the current source tree.
 
 ## Dependencies
 

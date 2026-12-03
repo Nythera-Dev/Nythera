@@ -1,0 +1,133 @@
+name: Issue triage
+
+on:
+  issues:
+    types: [opened]
+  push:
+    branches: [main]
+    paths: ['.github/workflows/issue-triage.yml']
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const areas = [
+              "Bar & widgets",
+              "Dynamic island",
+              "Launcher",
+              "Dock & window management",
+              "Notifications",
+              "Lock screen & session",
+              "Settings & control center",
+              "Compositor integration",
+              "Desktop & wallpaper",
+              "Input & shortcuts",
+              "Theming & appearance",
+              "System integrations",
+              "Build & packaging",
+              "Performance",
+              "Accessibility",
+              "NytheraLib integration"
+            ];
+            const priorities = ["Critical", "High", "Normal", "Low"];
+            const priorityColors = ["b60205", "d93f0b", "fbca04", "0e8a16"];
+            const priorityDescriptions = [
+              "Data loss, security or unusable application",
+              "Major functionality affected",
+              "Standard development priority",
+              "Minor issues and improvements"
+            ];
+            const compositorLabels = {
+              "Niri": "niri",
+              "Umbriel": "umbriel",
+              "Hyprland": "hyprland",
+              "Sway": "sway",
+              "Scroll": "scroll",
+              "Labwc": "labwc",
+              "Mango": "mango",
+              "Other": "compositor:other"
+            };
+            const distributionLabels = {
+              "Arch-based": "arch-based",
+              "Fedora-based": "fedora-based",
+              "Debian-based": "debian-based",
+              "Gentoo-based": "gentoo",
+              "NixOS": "nixos",
+              "openSUSE-based": "opensuse",
+              "Void": "void",
+              "Other": "distro:other"
+            };
+            const desired = [
+              ...areas.map(area => ({
+                name: `area: ${area.toLowerCase()}`,
+                color: "1d5270",
+                description: `Affected Shell component: ${area}`
+              })),
+              ...priorities.map((priority, index) => ({
+                name: `priority: ${priority.toLowerCase()}`,
+                color: priorityColors[index],
+                description: priorityDescriptions[index]
+              })),
+              ...Object.entries(compositorLabels).map(([value, name]) => ({
+                name,
+                color: "d4c5f9",
+                description: `Issue reported for compositor: ${value}`
+              })),
+              ...Object.entries(distributionLabels).map(([value, name]) => ({
+                name,
+                color: "d4c5f9",
+                description: `Issue reported for distribution: ${value}`
+              }))
+            ];
+
+            const existing = await github.paginate(github.rest.issues.listLabelsForRepo, { owner, repo, per_page: 100 });
+            const existingNames = new Set(existing.map(label => label.name.toLowerCase()));
+            for (const label of desired) {
+              if (existingNames.has(label.name.toLowerCase())) continue;
+              try {
+                await github.rest.issues.createLabel({ owner, repo, ...label });
+                existingNames.add(label.name.toLowerCase());
+              } catch (error) {
+                if (error.status !== 422) throw error;
+                await github.rest.issues.getLabel({ owner, repo, name: label.name });
+                existingNames.add(label.name.toLowerCase());
+              }
+            }
+
+            if (context.eventName !== "issues") return;
+            const issue = context.payload.issue;
+            await github.rest.issues.addAssignees({ owner, repo, issue_number: issue.number, assignees: ["Kangy1103"] });
+            const lines = (issue.body || "").split(/\r?\n/);
+            function section(name) {
+              const heading = lines.findIndex(line => line.trim() === `### ${name}`);
+              if (heading < 0) return "";
+              const value = [];
+              for (let index = heading + 1; index < lines.length && !/^#{1,6}\s/.test(lines[index]); index++) {
+                value.push(lines[index]);
+              }
+              return value.join("\n").trim();
+            }
+            function selections(name) {
+              return section(name).split(/,|\n/).map(value => value.trim().replace(/^[-*]\s*/, "")).filter(Boolean);
+            }
+
+            const selectedAreas = selections("Affected components");
+            const labels = areas
+              .filter(area => selectedAreas.includes(area))
+              .map(area => `area: ${area.toLowerCase()}`);
+            const priority = section("Priority");
+            if (priorities.includes(priority)) labels.push(`priority: ${priority.toLowerCase()}`);
+
+            const compositor = compositorLabels[section("Compositor")];
+            const distribution = distributionLabels[section("Distribution")];
+            if (compositor) labels.push(compositor);
+            if (distribution) labels.push(distribution);
+            if (labels.length) await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels });
