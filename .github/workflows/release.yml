@@ -1,7 +1,8 @@
 name: Release
 
-# Disabled until explicitly re-enabled.
-on: []
+# Intended trigger when releases are re-enabled: push tags matching `v*`.
+on:
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,6 +13,7 @@ concurrency:
 
 jobs:
   release:
+    if: ${{ false }}
     runs-on: ubuntu-latest
 
     steps:
