@@ -1,0 +1,37 @@
+# Maintainer: Nythera Dev <https://github.com/Nythera-Dev>
+_pkgname=nythera
+pkgname=${_pkgname}-git
+pkgver=0.1.0.r0.g000000000000
+pkgrel=1
+pkgdesc='Nythera Wayland Shell'
+arch=(x86_64)
+url='https://github.com/Nythera-Dev/Nythera-Shell'
+license=(MIT)
+depends=('nythera-lib-git>=0.1.0' 'nythera-lib-git<0.2.0' libnythera_lib.so
+         cairo curl glib2 jemalloc libgcc libical libpipewire libqalculate
+         libsecret libsndfile libsodium libstdc++ libwebp libxkbcommon libxml2
+         nlohmann-json pam pango polkit sdbus-cpp tomlplusplus wayland
+         wireplumber)
+makedepends=(git meson ninja pkgconf wayland-protocols)
+provides=("${_pkgname}=${pkgver%%.r*}")
+conflicts=("$_pkgname")
+options=(!debug)
+source=("${_pkgname}::git+${url}.git#branch=testing")
+sha256sums=(SKIP)
+
+pkgver() {
+  cd "$srcdir/$_pkgname"
+  printf '%s.r%s.g%s' "$(cat VERSION)" "$(git rev-list --count HEAD)" "$(git rev-parse --short=12 HEAD)"
+}
+
+build() {
+  arch-meson "$srcdir/$_pkgname" "$srcdir/build" -Dtests=disabled -Dnative_optimizations=false
+  meson compile -C "$srcdir/build"
+}
+
+package() {
+  meson install -C "$srcdir/build" --no-rebuild --destdir "$pkgdir"
+  install -Dm644 "$srcdir/$_pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/$_pkgname/third_party/luau/LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/luau.txt"
+  install -Dm644 "$srcdir/$_pkgname/third_party/luau/lua_LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/lua.txt"
+}

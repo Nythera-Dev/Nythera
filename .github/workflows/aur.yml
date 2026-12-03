@@ -1,0 +1,20 @@
+name: AUR testing packages
+
+on:
+  push:
+    branches: [testing]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  aur:
+    name: Validate and publish the Shell testing snapshot
+    uses: Nythera-Dev/NytheraLib/.github/workflows/aur.yml@testing
+    with:
+      project: shell
+    secrets:
+      NYTHERA_ARTIFACT_TOKEN: ${{ secrets.NYTHERA_ARTIFACT_TOKEN }}
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+      AUR_SSH_KNOWN_HOSTS: ${{ secrets.AUR_SSH_KNOWN_HOSTS }}
