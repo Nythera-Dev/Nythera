@@ -82,7 +82,7 @@ clang-tidy -p build-debug --warnings-as-errors='*' <touched .cpp files...>
 
 Headers are linted through the `.cpp` files that include them. Fix every finding before opening a pull request.
 
-sdbus-c++ async reply handlers take the error as `std::optional<sdbus::Error>` by value. Preserve that API-compatible signature and suppress the resulting clang-tidy finding with `// NOLINT(performance-unnecessary-value-param)`.
+sdbus-c++ async reply handlers accept `std::optional<sdbus::Error>` as a callback argument. A `const std::optional<sdbus::Error>&` parameter is compatible with that API and avoids copying the error; use it for callbacks that do not need to own the value.
 
 ## CI, versions, and packages
 

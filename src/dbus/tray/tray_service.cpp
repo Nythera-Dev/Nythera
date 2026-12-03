@@ -1729,7 +1729,7 @@ void TrayService::requestProcessNameForItem(const std::string& itemId, const std
         .withTimeout(std::chrono::milliseconds(200))
         .withArguments(busName)
         .uponReplyInvoke([this, itemId, busName](
-                             std::optional<sdbus::Error> error, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& error,
                              std::uint32_t pid
                          ) {
           if (error.has_value()) {
@@ -2027,7 +2027,7 @@ void TrayService::resolvePathOnlyItemProxy(const std::string& itemId) {
                   .withArguments(kItemInterface)
                   .uponReplyInvoke(
                       [this, itemId, candidate, objectPath, probeNext, probe](
-                          std::optional<sdbus::Error> probeError, // NOLINT(performance-unnecessary-value-param)
+                          const std::optional<sdbus::Error>& probeError,
 
                           const std::map<std::string, sdbus::Variant>&
                       ) {

@@ -617,7 +617,7 @@ void BluetoothService::setPowered(bool enabled) {
     if (!enabled && m_state.discovering) {
       m_impl->adapter->callMethodAsync("StopDiscovery")
           .onInterface(kAdapterInterface)
-          .uponReplyInvoke([](std::optional<sdbus::Error>) {}); // NOLINT(performance-unnecessary-value-param)
+          .uponReplyInvoke([](const std::optional<sdbus::Error>&) {});
     }
     m_impl->adapter->setPropertyAsync("Powered")
         .onInterface(kAdapterInterface)

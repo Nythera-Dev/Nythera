@@ -754,7 +754,7 @@ void NetworkManagerService::watchPendingAccessPointActivation(
         .withArguments(kNmActiveConnectionInterface, "State")
         .uponReplyInvoke([this, lifetimeToken,
                           activePath](
-                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& err,
                              const sdbus::Variant& value
                          ) {
           if (lifetimeToken.expired() || err.has_value()) {
@@ -926,7 +926,7 @@ bool NetworkManagerService::deactivateConnectionsByProfilePaths(
         .withArguments(kNmInterface, "ActiveConnections")
         .uponReplyInvoke([this, lifetimeToken, profilePaths,
                           tag](
-                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& err,
                              const sdbus::Variant& activeListValue
                          ) {
           if (lifetimeToken.expired()) {
@@ -970,7 +970,7 @@ bool NetworkManagerService::deactivateConnectionsByProfilePaths(
                   .withArguments(kNmActiveConnectionInterface)
                   .uponReplyInvoke(
                       [this, lifetimeToken, active, lookup, activePathStr, profilePaths, tag, onLookupComplete](
-                          std::optional<sdbus::Error> getAllErr, // NOLINT(performance-unnecessary-value-param)
+                          const std::optional<sdbus::Error>& getAllErr,
                           std::map<std::string, sdbus::Variant> properties
                       ) {
                         if (lifetimeToken.expired()) {
@@ -1484,7 +1484,7 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                   .uponReplyInvoke(
                       [this, lifetimeToken, connection, savedState, connectionPath, onComplete,
                        finishOne](
-                          std::optional<sdbus::Error> metaErr, // NOLINT(performance-unnecessary-value-param)
+                          const std::optional<sdbus::Error>& metaErr,
                           VariantMap metaProps
                       ) {
                         if (lifetimeToken.expired()) {
@@ -1516,8 +1516,8 @@ void NetworkManagerService::refreshSavedConnections(const std::function<void()>&
                               .onInterface(kNmSettingsConnectionInterface)
                               .uponReplyInvoke([this, lifetimeToken, connection, savedState, connectionPath,
                                                 onComplete](
-                                                   std::optional<sdbus::Error>
-                                                       settingsErr, // NOLINT(performance-unnecessary-value-param)
+                                                   const std::optional<sdbus::Error>&
+                                                       settingsErr,
 
                                                    std::map<std::string, std::map<std::string, sdbus::Variant>> cfg
                                                ) {
@@ -1690,7 +1690,7 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                           .uponReplyInvoke(
                               [lifetimeToken, active, vpnState, activeState, activePathStr,
                                onActiveComplete](
-                                  std::optional<sdbus::Error> getAllErr, // NOLINT(performance-unnecessary-value-param)
+                                  const std::optional<sdbus::Error>& getAllErr,
 
                                   std::map<std::string, sdbus::Variant> properties
                               ) {
@@ -1760,7 +1760,7 @@ void NetworkManagerService::refreshVpnAndActiveConnections(const std::function<v
                   .uponReplyInvoke(
                       [lifetimeToken, connection, vpnState, connectionPath, markActiveAndFinalize,
                        onComplete](
-                          std::optional<sdbus::Error> getErr, // NOLINT(performance-unnecessary-value-param)
+                          const std::optional<sdbus::Error>& getErr,
 
                           std::map<std::string, std::map<std::string, sdbus::Variant>> cfg
                       ) {
@@ -1894,7 +1894,7 @@ void NetworkManagerService::collectWifiDevices(
         .onInterface(kNmInterface)
         .uponReplyInvoke([this, lifetimeToken,
                           done](
-                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& err,
                              const std::vector<sdbus::ObjectPath>& devices
                          ) {
           if (lifetimeToken.expired()) {
@@ -1920,7 +1920,7 @@ void NetworkManagerService::collectWifiDevices(
                   .withArguments(kNmDeviceWirelessInterface)
                   .uponReplyInvoke(
                       [lifetimeToken, device, scan, devicePathStr](
-                          std::optional<sdbus::Error> wifiErr, // NOLINT(performance-unnecessary-value-param)
+                          const std::optional<sdbus::Error>& wifiErr,
 
                           std::map<std::string, sdbus::Variant> properties
                       ) {
@@ -2002,8 +2002,8 @@ void NetworkManagerService::refreshAccessPoints(const std::function<void()>& onC
                   .onInterface(kPropertiesInterface)
                   .withArguments(kNmDeviceWirelessInterface)
                   .uponReplyInvoke([this, lifetimeToken, device, deviceState, devicePath, onComplete](
-                                       std::optional<sdbus::Error>
-                                           wifiErr, // NOLINT(performance-unnecessary-value-param)
+                                       const std::optional<sdbus::Error>&
+                                           wifiErr,
 
                                        std::map<std::string, sdbus::Variant> wifiProps
                                    ) {
@@ -2049,7 +2049,7 @@ void NetworkManagerService::refreshAccessPoints(const std::function<void()>& onC
                         .onInterface(kNmDeviceWirelessInterface)
                         .uponReplyInvoke(
                             [this, lifetimeToken, device, deviceState, devicePath, activeApPath, onComplete](
-                                std::optional<sdbus::Error> apErr, // NOLINT(performance-unnecessary-value-param)
+                                const std::optional<sdbus::Error>& apErr,
                                 const std::vector<sdbus::ObjectPath>& apPaths
                             ) {
                               if (lifetimeToken.expired()) {
@@ -2076,8 +2076,8 @@ void NetworkManagerService::refreshAccessPoints(const std::function<void()>& onC
                                       .withArguments(kNmAccessPointInterface)
                                       .uponReplyInvoke([this, lifetimeToken, ap, deviceState, apState, devicePath,
                                                         activeApPath, apPath, onComplete](
-                                                           std::optional<sdbus::Error>
-                                                               propErr, // NOLINT(performance-unnecessary-value-param)
+                                                           const std::optional<sdbus::Error>&
+                                                               propErr,
 
                                                            std::map<std::string, sdbus::Variant> properties
                                                        ) {
@@ -2243,7 +2243,7 @@ void NetworkManagerService::requestRebind() {
         .onInterface(kPropertiesInterface)
         .withArguments(kNmInterface, "PrimaryConnection")
         .uponReplyInvoke([this, lifetimeToken](
-                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& err,
                              const sdbus::Variant& value
                          ) {
           if (lifetimeToken.expired()) {
@@ -2275,7 +2275,7 @@ void NetworkManagerService::requestRebind() {
                 .withArguments(kNmActiveConnectionInterface)
                 .uponReplyInvoke(
                     [this, lifetimeToken, primary, primaryPath](
-                        std::optional<sdbus::Error> getAllErr, // NOLINT(performance-unnecessary-value-param)
+                        const std::optional<sdbus::Error>& getAllErr,
 
                         std::map<std::string, sdbus::Variant> properties
                     ) {
@@ -2338,7 +2338,7 @@ void NetworkManagerService::resolvePhysicalPrimary(
         .onInterface(kNmInterface)
         .uponReplyInvoke([this, lifetimeToken, allowActivatedAsPrimary,
                           done](
-                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& err,
                              const std::vector<sdbus::ObjectPath>& devices
                          ) {
           if (lifetimeToken.expired()) {
@@ -2363,7 +2363,7 @@ void NetworkManagerService::resolvePhysicalPrimary(
                   .withArguments(kNmDeviceInterface)
                   .uponReplyInvoke(
                       [lifetimeToken, device, scan, devicePathStr, allowActivatedAsPrimary](
-                          std::optional<sdbus::Error> devErr, // NOLINT(performance-unnecessary-value-param)
+                          const std::optional<sdbus::Error>& devErr,
 
                           std::map<std::string, sdbus::Variant> properties
                       ) {
@@ -2537,7 +2537,7 @@ void NetworkManagerService::rebindActiveDevice(const std::string& devicePath) {
         .onInterface(kPropertiesInterface)
         .withArguments(kNmDeviceWirelessInterface)
         .uponReplyInvoke([this, lifetimeToken, probe, normalized](
-                             std::optional<sdbus::Error> err, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& err,
                              std::map<std::string, sdbus::Variant> properties
                          ) {
           if (lifetimeToken.expired() || err.has_value() || m_activeDevicePath != normalized) {
@@ -2635,7 +2635,7 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
           .withArguments(kNmAccessPointInterface)
           .uponReplyInvoke([lifetimeToken, next, finish,
                             apProxy](
-                               std::optional<sdbus::Error> apErr, // NOLINT(performance-unnecessary-value-param)
+                               const std::optional<sdbus::Error>& apErr,
                                std::map<std::string, sdbus::Variant> apProperties
                            ) {
             if (lifetimeToken.expired()) {
@@ -2683,7 +2683,7 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
           .onInterface(kPropertiesInterface)
           .withArguments(kNmDeviceInterface)
           .uponReplyInvoke([this, lifetimeToken, next, finish, readActiveAccessPoint, deviceProxy](
-                               std::optional<sdbus::Error> deviceErr, // NOLINT(performance-unnecessary-value-param)
+                               const std::optional<sdbus::Error>& deviceErr,
 
                                std::map<std::string, sdbus::Variant> deviceProperties
                            ) {
@@ -2755,7 +2755,7 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
                     .withArguments(k_nmIp4ConfigInterface)
                     .uponReplyInvoke(
                         [lifetimeToken, next, finishAfterIp4, ip4Proxy](
-                            std::optional<sdbus::Error> ip4Err, // NOLINT(performance-unnecessary-value-param)
+                            const std::optional<sdbus::Error>& ip4Err,
 
                             std::map<std::string, sdbus::Variant> ip4Properties
                         ) {
@@ -2831,7 +2831,7 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
           .onInterface(kPropertiesInterface)
           .withArguments(kNmActiveConnectionInterface)
           .uponReplyInvoke([lifetimeToken, next, readDeviceState, connectionProxy](
-                               std::optional<sdbus::Error> connErr, // NOLINT(performance-unnecessary-value-param)
+                               const std::optional<sdbus::Error>& connErr,
 
                                std::map<std::string, sdbus::Variant> connectionProperties
                            ) {
@@ -2872,7 +2872,7 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
         .onInterface(kPropertiesInterface)
         .withArguments(kNmInterface)
         .uponReplyInvoke([lifetimeToken, next, readActiveConnectionState](
-                             std::optional<sdbus::Error> nmErr, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& nmErr,
 
                              std::map<std::string, sdbus::Variant> nmProperties
                          ) {

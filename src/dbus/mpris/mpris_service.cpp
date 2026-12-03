@@ -1837,7 +1837,7 @@ void MprisService::addOrRefreshPlayer(const std::string& busName) {
         .onInterface(kPropertiesInterface)
         .withArguments(std::string{kMprisRootInterface})
         .uponReplyInvoke([this, aliveGuard, busName, hadPositionSignal](
-                             std::optional<sdbus::Error> rootErr, // NOLINT(performance-unnecessary-value-param)
+                             const std::optional<sdbus::Error>& rootErr,
                              std::map<std::string, sdbus::Variant> rootProps
                          ) {
           if (aliveGuard.expired()) {
@@ -1856,7 +1856,7 @@ void MprisService::addOrRefreshPlayer(const std::string& busName) {
                 .uponReplyInvoke(
                     [this, aliveGuard, busName, hadPositionSignal, rootErr,
                      rootProps = std::move(rootProps)](
-                        std::optional<sdbus::Error> playerErr, // NOLINT(performance-unnecessary-value-param)
+                        const std::optional<sdbus::Error>& playerErr,
 
                         std::map<std::string, sdbus::Variant> playerProps
                     ) {
