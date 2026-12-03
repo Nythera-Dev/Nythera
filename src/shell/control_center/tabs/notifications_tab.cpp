@@ -934,22 +934,25 @@ void NotificationsTab::refreshJobs() {
             ui::progressBar(
                 {.fill = colorSpecFromRole(ColorRole::Primary),
                  .track = colorSpecFromRole(ColorRole::Surface),
-                 .progress = *progress,
+                 .progress = progress,
                  .height = Style::sliderTrackHeight * scale}
             )
         );
       if (expanded) {
-        const auto line = [scale](std::string label, std::string value) {
+        const auto line = [scale](const std::string& label, const std::string& value) {
           if (value.empty())
             return std::unique_ptr<Label>{};
+          std::string text = label;
+          text += ": ";
+          text += value;
           return ui::label(
-              {.text = label + ": " + value,
+              {.text = std::move(text),
                .fontSize = Style::fontSizeCaption * scale,
                .color = colorSpecFromRole(ColorRole::OnSurfaceVariant)}
           );
         };
-        auto addDetail = [&card, &line](std::string label, std::string value) {
-          auto detail = line(std::move(label), std::move(value));
+        auto addDetail = [&card, &line](const std::string& label, const std::string& value) {
+          auto detail = line(label, value);
           if (detail)
             card->addChild(std::move(detail));
         };

@@ -68,7 +68,10 @@ namespace nythera::plugins {
           value.replace(pos, 13, "dev.nythera.");
           pos += 12;
         }
-        segment = std::string(1, segment.front()) + value + segment.back();
+        const char closingQuote = segment.back();
+        segment.resize(1);
+        segment += value;
+        segment += closingQuote;
       }
       result += segment;
     }

@@ -1567,7 +1567,7 @@ namespace {
       }
       bg->setRadii(radii);
       if (bg->visible()) {
-        const float inset = static_cast<float>(
+        const auto inset = static_cast<float>(
             instance.barConfig.screenWrap ? instance.barConfig.wrapStartInset : instance.barConfig.marginEnds
         );
         const float mainStart = inset + (isVertical ? slot->y() : slot->x()) + paintedBegin;
@@ -2620,7 +2620,7 @@ void Bar::revealAutoHideForAttachedPanel(wl_output* output, std::string_view bar
 }
 
 void Bar::setAttachedPanelGeometry(
-    wl_output* output, std::string_view barName, std::optional<AttachedPanelGeometry> geometry
+    wl_output* output, std::string_view barName, const std::optional<AttachedPanelGeometry>& geometry
 ) {
   BarInstance* instance = instanceForBar(output, barName);
   if (instance == nullptr) {

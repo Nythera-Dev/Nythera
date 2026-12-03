@@ -313,7 +313,7 @@ struct ScreenWrap::Shared {
     material.borderWidth = primary.config.borderWidth;
     for (const auto& [id, b] : bars) {
       const auto& c = b.config;
-      const float stableDepth = static_cast<float>(c.marginEdge + c.thickness);
+      const auto stableDepth = static_cast<float>(c.marginEdge + c.thickness);
       const float rounding = std::min(static_cast<float>(c.radius), static_cast<float>(c.thickness) / 2);
       const float join = 2 * std::min(rounding, (static_cast<float>(c.thickness) - static_cast<float>(rail)) / 2);
       screen_wrap::reserveIslandSpace(

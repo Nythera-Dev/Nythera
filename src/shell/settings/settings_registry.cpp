@@ -1221,7 +1221,7 @@ namespace settings {
         label = tr("settings.haze.plugin-layer") + " " + id.substr(15);
       else if (id.starts_with("desktop-widget-"))
         label = tr("settings.haze.desktop-widget") + " " + id;
-      else if (id.find('/') != std::string::npos)
+      else if (id.contains('/'))
         label = tr("settings.haze.plugin-panel") + " " + id;
       hazeProfiles.try_emplace(id, std::move(label));
     }
@@ -1726,16 +1726,16 @@ namespace settings {
     ));
 
     // Display-owned frame: one global set of controls.
-    const auto addFrameControls = [&](std::vector<std::string> path, const ScreenWrapConfig& frame) {
+    const auto addFrameControls = [&](const std::vector<std::string>& path, const ScreenWrapConfig& frame) {
       auto p = path;
-      p.push_back("enabled");
+      p.emplace_back("enabled");
       entries.push_back(makeEntry(
           SettingsSection::Desktop, "screen-wrap", tr("settings.schema.bar.screen-wrap.label"),
           "Wrap all enabled bars on every display in one shared outline per display", p, ToggleSetting{frame.enabled},
           "screen frame wrap monitor"
       ));
       p = path;
-      p.push_back("wallpaper_backing");
+      p.emplace_back("wallpaper_backing");
       auto backing = makeEntry(
           SettingsSection::Desktop, "screen-wrap", "Wallpaper Backing",
           "Hide windows beneath bar tracks with an aligned, unblurred wallpaper copy, including gaps between islands",
@@ -1744,7 +1744,7 @@ namespace settings {
       backing.visibleWhen = [](const Config& c) { return c.shell.screenWrap.enabled; };
       entries.push_back(std::move(backing));
       p = path;
-      p.push_back("bar_chamfer");
+      p.emplace_back("bar_chamfer");
       auto chamfer = makeEntry(
           SettingsSection::Desktop, "screen-wrap", "Bar Soft Chamfer",
           "Move Screen Wrap island top corners outwards to form 45-degree sides", p, ToggleSetting{frame.barChamfer},
@@ -1762,7 +1762,7 @@ namespace settings {
                 frame.chamferLower
             }}) {
         p = path;
-        p.push_back(key);
+        p.emplace_back(key);
         auto entry = makeEntry(
             SettingsSection::Desktop, "screen-wrap", label, description, p,
             SliderSetting{static_cast<float>(value), 0.0F, 100.0F, 1.0F, true}, "screen wrap bar chamfer curvature"
@@ -1785,7 +1785,7 @@ namespace settings {
       };
       for (const auto& control : controls) {
         p = path;
-        p.push_back(control.key);
+        p.emplace_back(control.key);
         auto entry = makeEntry(
             SettingsSection::Desktop, "screen-wrap", std::string(control.label),
             control.key == std::string_view("joined_corner_gap")

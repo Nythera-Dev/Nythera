@@ -75,7 +75,7 @@ public:
   void onOutputChange();
   void onWorkspaceChanged();
   void scheduleSmartAutoHideReevaluation();
-  void setIslandAlertCallback(std::function<void()> callback);
+  void setIslandAlertCallback(std::function<void()> sound);
   void onSecondTick();
   // True when any bar widget renders a value that changes every second, so the
   // time source should wake on second boundaries.
@@ -112,8 +112,9 @@ public:
   [[nodiscard]] std::vector<wl_surface*> allBarSurfaces() const;
   // Bar surfaces that are visually shown and can anchor a Wayland idle inhibitor.
   [[nodiscard]] std::vector<wl_surface*> caffeineAnchorSurfaces() const;
-  void
-  setAttachedPanelGeometry(wl_output* output, std::string_view barName, std::optional<AttachedPanelGeometry> geometry);
+  void setAttachedPanelGeometry(
+      wl_output* output, std::string_view barName, const std::optional<AttachedPanelGeometry>& geometry
+  );
   [[nodiscard]] bool canAttachPanelToBar(wl_output* output, std::string_view barName) const noexcept;
   [[nodiscard]] std::optional<BarConfig> configForBar(wl_output* output, std::string_view barName) const;
   // Highest layer-shell layer occupied by any enabled bar on the given output (defaults to Top when no bar is present).

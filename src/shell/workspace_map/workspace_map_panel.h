@@ -116,7 +116,7 @@ private:
   ToplevelThumbnailCapture m_capture;
   struct Snapshot {
     std::optional<ScreencopyImage> image;
-    std::chrono::steady_clock::time_point lastCaptured{}, retryAt{};
+    std::chrono::steady_clock::time_point lastCaptured, retryAt;
   };
   std::unordered_map<std::string, Snapshot> m_snapshots;
   std::size_t m_snapshotBytes = 0;
@@ -126,7 +126,7 @@ private:
   bool m_livePreviews = true;
   bool m_previewSuspended = false;
   Timer m_previewTimer;
-  std::chrono::steady_clock::time_point m_nextPreviewCapture{};
+  std::chrono::steady_clock::time_point m_nextPreviewCapture;
   Button* m_previewToggle = nullptr;
 
   std::unordered_map<std::string, std::pair<float, float>> m_outputSizes;

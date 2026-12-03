@@ -431,7 +431,7 @@ namespace {
 
   std::string formatJobBytes(std::uint64_t bytes) {
     constexpr const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB"};
-    double value = static_cast<double>(bytes);
+    auto value = static_cast<double>(bytes);
     std::size_t unit = 0;
     while (value >= 1024.0 && unit + 1 < std::size(units)) {
       value /= 1024.0;
@@ -1198,11 +1198,10 @@ void NotificationToast::onJobProgressEvent(const JobProgress& job, JobProgressEv
   const bool previousChartVisible = entry->jobExpanded && previous && previous->speedHistory.size() >= 2;
   const auto previousDetails = previous ? jobDetailRows(*previous, previousChartVisible) : std::vector<JobDetailRow>{};
   const auto nextDetails = jobDetailRows(job, chartVisible);
-  const bool detailsShapeChanged = previousDetails.size() != nextDetails.size()
-      || !std::equal(previousDetails.begin(), previousDetails.end(), nextDetails.begin(), nextDetails.end(),
-                     [](const JobDetailRow& lhs, const JobDetailRow& rhs) {
-                       return lhs.statistics == rhs.statistics && lhs.label == rhs.label;
-                     });
+  const bool detailsShapeChanged =
+      !std::ranges::equal(previousDetails, nextDetails, [](const JobDetailRow& lhs, const JobDetailRow& rhs) {
+        return lhs.statistics == rhs.statistics && lhs.label == rhs.label;
+      });
   const bool detailsChanged = !previous
       || previous->processedBytes != job.processedBytes
       || previous->totalBytes != job.totalBytes
@@ -3052,7 +3051,7 @@ InputArea* NotificationToast::buildCard(
       })
   );
 
-  auto contentRow = ui::row({
+  auto contentRowNode = ui::row({
       .align = FlexAlign::Start,
       .gap = iconTextGap(scale),
       .padding = cardInnerPad(scale),
@@ -3062,6 +3061,8 @@ InputArea* NotificationToast::buildCard(
           row.setPadding(cardInnerPad(scale), cardInnerPad(scale), Style::spaceXs * scale, cardInnerPad(scale));
       },
   });
+  auto* contentRow = contentRowNode.get();
+  foreground->addChild(std::move(contentRowNode));
 
   auto iconSlot = ui::node({
       .width = iconSize,
@@ -3213,7 +3214,6 @@ InputArea* NotificationToast::buildCard(
     // Only the identity header shares a row with the application icon. Job
     // content uses the card's full inner width, like the transfer delegate.
     contentRow->addChild(std::move(textColumn));
-    foreground->addChild(std::move(contentRow));
     textMaxWidth = std::max(0.0F, cardW - cardInnerPad(scale) * 2.0F);
     titleLabel->setMaxWidth(textMaxWidth);
     textColumn = ui::column({
@@ -3550,8 +3550,7 @@ InputArea* NotificationToast::buildCard(
 
     if (entry.jobExpanded) {
       const auto rows = jobDetailRows(job, chartVisible);
-      for (std::size_t index = 0; index < rows.size(); ++index) {
-        const auto& row = rows[index];
+      for (const auto& row : rows) {
         auto detailRow = ui::row({.align = FlexAlign::Start, .gap = Style::spaceSm * scale});
         detailRow->addChild(
             ui::label(
@@ -3619,7 +3618,6 @@ InputArea* NotificationToast::buildCard(
     foreground->addChild(std::move(textColumn));
   } else {
     contentRow->addChild(std::move(textColumn));
-    foreground->addChild(std::move(contentRow));
   }
   foreground->layout(renderer);
 

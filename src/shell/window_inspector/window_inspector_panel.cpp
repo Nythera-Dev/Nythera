@@ -363,7 +363,7 @@ void WindowInspectorPanel::refreshSnapshot(bool oneShot) {
     handle = m_platform.extHandleForCompositorWindowId(window->identifier);
   if (handle == nullptr || !m_capture.available())
     return;
-  auto onFrame = [this](std::optional<ScreencopyImage> image, std::string error) {
+  auto onFrame = [this](std::optional<ScreencopyImage> image, const std::string& error) {
     if (!m_open)
       return;
     if (image) {
@@ -396,6 +396,7 @@ void WindowInspectorPanel::syncWorkspaceChoices(const std::optional<InspectorWin
     return;
   m_workspaces = std::move(workspaces);
   std::vector<std::string> labels;
+  labels.reserve(m_workspaces.size());
   for (const auto& workspace : m_workspaces)
     labels.push_back(workspace.name + " · " + workspace.output);
   m_workspaceSelect->setOptions(std::move(labels));
@@ -500,10 +501,12 @@ void WindowInspectorPanel::doUpdate(Renderer& renderer) {
     return optional ? i18n::tr(*optional ? "window-inspector.yes" : "window-inspector.no") : unknown;
   };
   std::string text;
-  const auto line = [&](std::string label, std::string content) {
+  const auto line = [&](const std::string& label, const std::string& content) {
     if (!text.empty())
-      text += "\n";
-    text += label + ": " + (content.empty() ? unknown : content);
+      text += '\n';
+    text += label;
+    text += ": ";
+    text += content.empty() ? unknown : content;
   };
   line(i18n::tr("window-inspector.application-id"), window ? window->appId : unknown);
   line(i18n::tr("window-inspector.identity"), window && window->exactIdentity ? window->identifier : unknown);

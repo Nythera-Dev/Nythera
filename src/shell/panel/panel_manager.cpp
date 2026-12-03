@@ -1835,7 +1835,7 @@ void PanelManager::destroyPanel() {
   }
 }
 
-void PanelManager::togglePanel(const std::string& panelId, PanelOpenRequest request) {
+void PanelManager::togglePanel(const std::string& panelId, const PanelOpenRequest& request) {
   if (m_persistentHost.hasPanel(panelId)) {
     if (m_persistentHost.isOpen(panelId)) {
       m_persistentHost.close(panelId);
@@ -1941,8 +1941,8 @@ bool PanelManager::handleResizePointer(const PointerEvent& event) {
       return true;
     // Use the configured surface extent, not a pending requested size, to
     // reconstruct the pointer in output coordinates on bottom/right anchors.
-    const float actualW = static_cast<float>(static_cast<int>(m_surface->width()) - drag.extraWidth);
-    const float actualH = static_cast<float>(static_cast<int>(m_surface->height()) - drag.extraHeight);
+    const auto actualW = static_cast<float>(static_cast<int>(m_surface->width()) - drag.extraWidth);
+    const auto actualH = static_cast<float>(static_cast<int>(m_surface->height()) - drag.extraHeight);
     const float originX = static_cast<float>(drag.initial.x - m_panelInsetX)
         + (drag.left ? static_cast<float>(drag.initial.width) - actualW : 0.0F);
     const float originY = static_cast<float>(drag.initial.y - m_panelInsetY)
@@ -2022,7 +2022,7 @@ bool PanelManager::onPointerEvent(const PointerEvent& event) {
     // The native host owns the neck while open, so an explicit click on that
     // neck must pin here rather than waiting for the hidden compact surface.
     const auto& edge = m_islandBar.position;
-    const float neck = static_cast<float>(m_islandBar.thickness);
+    const auto neck = static_cast<float>(m_islandBar.thickness);
     const bool onNeck = edge == "top" ? event.sy < neck
         : edge == "bottom" ? event.sy >= static_cast<float>(m_surface->height()) - neck
         : edge == "left" ? event.sx < neck : event.sx >= static_cast<float>(m_surface->width()) - neck;
@@ -2609,7 +2609,7 @@ void PanelManager::applyAttachedReveal(float progress) {
                 static_cast<float>(m_islandBar.marginEdge) + contour.depth, m_attachedIslandIndex);
             break;
           }
-          const float edgeDepth = static_cast<float>(m_islandBar.marginEdge + m_islandBar.thickness);
+          const auto edgeDepth = static_cast<float>(m_islandBar.marginEdge + m_islandBar.thickness);
           if (contour.edge == 0) shared.exclusion = {0, 0, static_cast<float>(m_islandOutputWidth), edgeDepth};
           else if (contour.edge == 3) shared.exclusion = {0, 0, edgeDepth, static_cast<float>(m_islandOutputHeight)};
           else if (contour.edge == 2) shared.exclusion = {0, static_cast<float>(m_islandOutputHeight) - edgeDepth,
@@ -2656,10 +2656,14 @@ void PanelManager::applyAttachedReveal(float progress) {
   publishAttachedPanelGeometry(m_attachedRevealProgress);
   const int bodyX = m_islandPresentation && m_islandFrame == nullptr ? static_cast<int>(std::lround(m_bgNode->x() + contentX)) : m_panelInsetX + static_cast<int>(std::lround(contentX));
   const int bodyY = m_islandPresentation && m_islandFrame == nullptr ? static_cast<int>(std::lround(m_bgNode->y() + contentY)) : m_panelInsetY + static_cast<int>(std::lround(contentY));
+  const bool hasStandaloneIslandBody = m_islandPresentation && m_islandFrame == nullptr;
+  const int bodyWidth =
+      hasStandaloneIslandBody ? static_cast<int>(m_bgNode->width()) : static_cast<int>(m_panelVisualWidth);
+  const int bodyHeight =
+      hasStandaloneIslandBody ? static_cast<int>(m_bgNode->height()) : static_cast<int>(m_panelVisualHeight);
   applyPanelCompositorBlur(
-      bodyX, bodyY, static_cast<int>(m_islandPresentation && m_islandFrame == nullptr ? m_bgNode->width() : m_panelVisualWidth), static_cast<int>(m_islandPresentation && m_islandFrame == nullptr ? m_bgNode->height() : m_panelVisualHeight),
-      static_cast<int>(std::lround(clipX)), static_cast<int>(std::lround(clipY)), static_cast<int>(std::lround(clipW)),
-      static_cast<int>(std::lround(clipH))
+      bodyX, bodyY, bodyWidth, bodyHeight, static_cast<int>(std::lround(clipX)), static_cast<int>(std::lround(clipY)),
+      static_cast<int>(std::lround(clipW)), static_cast<int>(std::lround(clipH))
   );
 }
 
@@ -2840,7 +2844,7 @@ void PanelManager::publishAttachedPanelGeometry(float revealProgress) {
         const float begin = geometry.islandToolSpan[0], end = geometry.islandToolSpan[1];
         const float depth = static_cast<float>(m_islandBar.marginEdge) + geometry.islandDepth;
         const float shoulder = static_cast<float>(m_islandBar.radius) * 2;
-        const float outer = static_cast<float>(m_islandBar.marginEdge);
+        const auto outer = static_cast<float>(m_islandBar.marginEdge);
         if (!vertical) geometry.backdrop.bounds = {begin - shoulder,
             m_attachedBarPosition == "bottom" ? static_cast<float>(m_islandOutputHeight) - depth : outer,
             end - begin + shoulder * 2, depth - outer};
@@ -3421,7 +3425,7 @@ void PanelManager::placePanelChrome() {
   if (m_bgNode != nullptr) {
     RectInsets extension;
     if (m_islandPresentation) {
-      const float neck = static_cast<float>(m_islandBar.thickness);
+      const auto neck = static_cast<float>(m_islandBar.thickness);
       if (m_attachedBarPosition == "top") extension.top = neck;
       else if (m_attachedBarPosition == "bottom") extension.bottom = neck;
       else if (m_attachedBarPosition == "left") extension.left = neck;

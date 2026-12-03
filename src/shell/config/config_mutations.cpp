@@ -1854,32 +1854,29 @@ void ConfigService::applyWallpaperSelection(
   }
 
   bool themePersisted = false;
-  if (!themeEdits.empty()) {
-    if (m_configDir.empty() || !persistDirectEdits(themeEdits, &themePersisted, false, /*reloadOnSuccess=*/false)) {
-      return;
-    }
+  if (!themeEdits.empty()
+      && (m_configDir.empty() || !persistDirectEdits(themeEdits, &themePersisted, false, /*reloadOnSuccess=*/false))) {
+    return;
   }
 
   bool wallpaperPersisted = false;
-  if (!stringEntries.empty() || !mapEntries.empty()) {
-    if (!m_stateStore.path().empty()
-        && m_stateStore.setValues(
-            "wallpaper", stringEntries, mapEntries.empty() ? std::string_view{} : std::string_view{"monitors"},
-            mapEntries
-        )) {
-      if (monitorScoped) {
-        m_monitorWallpaperPaths[*connectorName] = expandedPath;
-      } else {
-        for (const auto& [connector, _] : mapEntries) {
-          m_monitorWallpaperPaths[std::string(connector)] = expandedPath;
-        }
-        if (m_defaultWallpaperPath != expandedPath) {
-          m_defaultWallpaperPath = expandedPath;
-        }
+  if ((!stringEntries.empty() || !mapEntries.empty())
+      && !m_stateStore.path().empty()
+      && m_stateStore.setValues(
+          "wallpaper", stringEntries, mapEntries.empty() ? std::string_view{} : std::string_view{"monitors"}, mapEntries
+      )) {
+    if (monitorScoped) {
+      m_monitorWallpaperPaths[*connectorName] = expandedPath;
+    } else {
+      for (const auto& [connector, _] : mapEntries) {
+        m_monitorWallpaperPaths[std::string(connector)] = expandedPath;
       }
-      m_lastWallpaperPath = expandedPath;
-      wallpaperPersisted = true;
+      if (m_defaultWallpaperPath != expandedPath) {
+        m_defaultWallpaperPath = expandedPath;
+      }
     }
+    m_lastWallpaperPath = expandedPath;
+    wallpaperPersisted = true;
   }
 
   if (themePersisted) {

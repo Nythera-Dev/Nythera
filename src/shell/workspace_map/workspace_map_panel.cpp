@@ -339,7 +339,7 @@ void WorkspaceMapPanel::captureNextSnapshot() {
   const auto generation = m_snapshotGeneration;
   m_capture.capture(
       candidateHandle, 320, 200,
-      [this, id = candidate->id, generation, started = now](std::optional<ScreencopyImage> image, std::string) {
+      [this, id = candidate->id, generation, started = now](std::optional<ScreencopyImage> image, const std::string&) {
         if (!m_snapshotOpen || generation != m_snapshotGeneration)
           return;
         bool changed = false;
@@ -813,7 +813,7 @@ void WorkspaceMapPanel::doLayout(Renderer& renderer, float width, float height) 
   );
   const float workspaceWidth = (viewport.x + viewport.width * 0.5F) * 2;
   const float compactHeight = (viewport.y + viewport.height * 0.5F) * 2;
-  const float count = static_cast<float>(m_workspaces.size());
+  const auto count = static_cast<float>(m_workspaces.size());
   const float gutter = scaled(Style::spaceXs);
   const float rawWidth = count * workspaceWidth + std::max(0.0F, count - 1) * gutter;
   const float sidePadding =

@@ -148,7 +148,7 @@ bool JobProgressManager::remove(std::uint32_t id) {
   const auto it = std::ranges::find(m_jobs, id, &JobProgress::id);
   if (it == m_jobs.end())
     return false;
-  const JobProgress removed = *it;
+  const auto removed = std::move(*it);
   m_jobs.erase(it);
   emit(removed, JobProgressEvent::Removed);
   return true;

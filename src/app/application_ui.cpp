@@ -125,7 +125,7 @@ void Application::initUiRenderSurfacesAndSettings() {
   // Rebuild Settings decoration when its effective haze enablement changes,
   // including external config reloads. Other surface switches need no rebuild.
   m_configService.addReloadCallback(
-      [this, enabled = settings::settingsHazeEnabled(m_configService.config())]() mutable {
+      [this, enabled = settings::settingsHazeEnabled(m_configService.config())] mutable {
         const bool current = settings::settingsHazeEnabled(m_configService.config());
         if (current != enabled) {
           enabled = current;
@@ -1012,7 +1012,7 @@ void Application::initBarDockAndLayout() {
     return m_settingsWindow.openToPlugin(std::move(pluginId));
   });
   m_panelManager.setAttachedPanelGeometryCallback(
-      [this](wl_output* output, std::string_view barName, std::optional<AttachedPanelGeometry> geometry) {
+      [this](wl_output* output, std::string_view barName, const std::optional<AttachedPanelGeometry>& geometry) {
         m_bar.setAttachedPanelGeometry(output, barName, geometry);
       }
   );

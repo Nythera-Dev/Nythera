@@ -119,7 +119,7 @@ public:
   void closePanel(bool animateClose = true);
   // Call outside input dispatch to clear the displayed buffer before closing and running the action.
   void closePanelForCapture(std::function<void()> afterClose);
-  void togglePanel(const std::string& panelId, PanelOpenRequest request);
+  void togglePanel(const std::string& panelId, const PanelOpenRequest& request);
   // IPC-friendly overload: asks CompositorPlatform for preferred interactive output.
   void togglePanel(const std::string& panelId);
 

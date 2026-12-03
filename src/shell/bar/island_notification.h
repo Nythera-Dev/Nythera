@@ -42,12 +42,10 @@ inline bool isIslandCall(const Notification& n) {
   };
   lower(app);
   lower(text);
-  const bool discord = app.find("discord") != std::string::npos || app.find("vesktop") != std::string::npos;
-  const bool kde = app.find("kdeconnect") != std::string::npos || app.find("kde connect") != std::string::npos;
+  const bool discord = app.contains("discord") || app.contains("vesktop");
+  const bool kde = app.contains("kdeconnect") || app.contains("kde connect");
   if (kde && category == "callReceived")
     return true;
   return (discord || kde)
-      && (text.find("incoming call") != std::string::npos
-          || text.find("incoming voice call") != std::string::npos
-          || text.find("is calling you") != std::string::npos);
+      && (text.contains("incoming call") || text.contains("incoming voice call") || text.contains("is calling you"));
 }

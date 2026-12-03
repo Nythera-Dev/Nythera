@@ -60,7 +60,7 @@ void PanelSnapshot::capture(wl_output* output, LogicalRect region, float strengt
   m_capture.capture(output, region, false,
       [this, output, region, started](std::optional<ScreencopyImage> image, std::string error) {
     if (image && m_render.backend().makeCurrentNoSurface()) {
-      screencopy::orientCaptureNative(*image, m_capture.wayland(), output);
+      (void)screencopy::orientCaptureNative(*image, m_capture.wayland(), output);
       m_source = m_render.textureManager().loadFromRgba(image->rgba.data(), image->width, image->height);
       m_backdrop.source = {static_cast<float>(region.x), static_cast<float>(region.y),
           static_cast<float>(region.width), static_cast<float>(region.height)};

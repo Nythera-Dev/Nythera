@@ -148,8 +148,8 @@ void WorkspaceMapWindow::prepareFrame(bool update, bool layout) {
     UiPhaseScope phase(UiPhase::Layout);
     const float scale = std::max(0.1F, m_config.config().accessibility.uiScale);
     const float padding = Style::spaceLg * scale;
-    const float width = static_cast<float>(m_surface->width());
-    const float height = static_cast<float>(m_surface->height());
+    const auto width = static_cast<float>(m_surface->width());
+    const auto height = static_cast<float>(m_surface->height());
     m_scene->setFrameSize(width, height);
     m_background->setFrameSize(width, height);
     m_map->setContentScale(scale);
@@ -161,7 +161,7 @@ void WorkspaceMapWindow::prepareFrame(bool update, bool layout) {
 bool WorkspaceMapWindow::onPointerEvent(const PointerEvent& event) {
   if (!m_surface || event.surface != m_surface->wlSurface())
     return false;
-  const float x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
+  const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
   switch (event.type) {
   case PointerEvent::Type::Enter:
     m_input.pointerEnter(x, y, event.serial);

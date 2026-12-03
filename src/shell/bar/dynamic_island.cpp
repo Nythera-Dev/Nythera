@@ -228,7 +228,7 @@ void DynamicIsland::refreshPrivacyFilters() {
 
 void DynamicIsland::syncIndicators(Renderer& renderer) {
   std::string text;
-  auto append = [&](std::string value) {
+  auto append = [&](const std::string& value) {
     if (!text.empty())
       text += m_vertical ? "\n" : " · ";
     text += value;
@@ -338,7 +338,7 @@ void DynamicIsland::prepare(Renderer& renderer, bool update) {
   layout(renderer);
 }
 void DynamicIsland::geometry() {
-  const float sw = static_cast<float>(m_surface.width()), sh = static_cast<float>(m_surface.height());
+  const auto sw = static_cast<float>(m_surface.width()), sh = static_cast<float>(m_surface.height());
   const float gap = static_cast<float>(std::clamp(m_config.marginEdge, 0, std::min(m_outputWidth, m_outputHeight) / 4));
   m_originX = m_vertical ? (m_reverse ? static_cast<float>(m_outputWidth) - gap - sw : gap)
                          : std::floor((static_cast<float>(m_outputWidth) - sw) / 2);
@@ -391,7 +391,7 @@ void DynamicIsland::geometry() {
          m_config.borderWidth, m_originX, m_originY, m_nativeBackdrop}
     );
   }
-  const float radius = static_cast<float>(m_config.radius);
+  const auto radius = static_cast<float>(m_config.radius);
   const auto nativeRadii = dynamic_island_style::panelRadii(m_config.position, radius);
   const Radii radii = joined
       ? Radii{radius - nativeRadii.tl, radius - nativeRadii.tr, radius - nativeRadii.br, radius - nativeRadii.bl}
@@ -573,7 +573,8 @@ void DynamicIsland::layout(Renderer& renderer) {
   for (auto* action : m_actions)
     action->setVisible(false);
   std::size_t count = 0;
-  auto action = [&](std::string glyph, std::function<void()> callback, std::optional<ColorSpec> color = std::nullopt) {
+  auto action = [&](const std::string& glyph, std::function<void()> callback,
+                    std::optional<ColorSpec> color = std::nullopt) {
     if (count >= m_actions.size())
       return;
     auto* button = m_actions[count++];
@@ -597,11 +598,8 @@ void DynamicIsland::layout(Renderer& renderer) {
       for (std::size_t i = 0; i + 1 < n.actions.size(); i += 2) {
         auto text = n.actions[i] + " " + n.actions[i + 1];
         std::ranges::transform(text, text.begin(), [](unsigned char c) { return std::tolower(c); });
-        const bool match = accept
-            ? (text.find("accept") != std::string::npos || text.find("answer") != std::string::npos)
-            : (text.find("decline") != std::string::npos
-               || text.find("reject") != std::string::npos
-               || text.find("hang") != std::string::npos);
+        const bool match = accept ? (text.contains("accept") || text.contains("answer"))
+                                  : (text.contains("decline") || text.contains("reject") || text.contains("hang"));
         if (match) {
           action(
               accept ? "phone" : "phone-off",
@@ -802,15 +800,14 @@ void DynamicIsland::watchNativeLeave() {
 bool DynamicIsland::overAction(float x, float y) const {
   if (!m_body || m_nativeOwned)
     return false;
-  for (const auto* action : m_actions)
-    if (action
+  return std::ranges::any_of(m_actions, [&](const auto* action) {
+    return action
         && action->visible()
         && x >= m_body->x() + action->x()
         && x < m_body->x() + action->x() + action->width()
         && y >= m_body->y() + action->y()
-        && y < m_body->y() + action->y() + action->height())
-      return true;
-  return false;
+        && y < m_body->y() + action->y() + action->height();
+  });
 }
 
 bool DynamicIsland::onPointerEvent(const PointerEvent& e) {
