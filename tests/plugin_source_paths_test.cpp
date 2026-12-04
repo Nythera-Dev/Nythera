@@ -44,10 +44,10 @@ int main() {
       .location = "~/dev/nythera-plugins",
   };
 
-  const std::filesystem::path stateRoot = "/tmp/nythera-path-test-state/nythera";
+  const std::filesystem::path stateRoot = "/tmp/nythera-path-test-state/nythera/shell";
   bool ok = true;
   ok = expectPath(
-           scripting::plugin_paths::localSourceRoot(), "/tmp/nythera-path-test-data/nythera/plugins",
+           scripting::plugin_paths::localSourceRoot(), "/tmp/nythera-path-test-data/nythera/shell/plugins",
            "local source root"
        )
       && ok;

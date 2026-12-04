@@ -8,7 +8,7 @@ sidebar:
 
 ## Local development
 
-Drop your plugin under `$XDG_DATA_HOME/nythera/plugins/<plugin>/` (or add a `path` source pointing at your dev directory), then enable it once. Edits to `.luau` files hot-reload automatically; manifest changes are picked up on the next config reload. Drive an entry's `onIpc` handler from the shell to test:
+Drop your plugin under `$XDG_DATA_HOME/nythera/shell/plugins/<plugin>/` (or add a `path` source pointing at your dev directory), then enable it once. Edits to `.luau` files hot-reload automatically; manifest changes are picked up on the next config reload. Drive an entry's `onIpc` handler from the shell to test:
 
 :::tip[Source precedence]
 A plugin id is canonical - only one copy of a given `author/plugin` ever loads. When the same id ships from more than one source, the **highest-precedence** copy wins: the local data dir overrides everything, a later-added source overrides an earlier one, and user sources override the built-in `official`/`community` sources. So you can clone the official or community repo, add it as a source, and edit plugins in place to override the built-in copies - no need to rename ids. (Working on a single plugin? The data-dir drop-in above is simplest and outranks all sources.)

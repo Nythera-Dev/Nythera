@@ -203,8 +203,8 @@ namespace {
   void testManager(const fs::path& dir) {
     TEST_CHECK(setenv("NYTHERA_CONFIG_HOME", (dir / "config").c_str(), 1) == 0);
     TEST_CHECK(setenv("NYTHERA_STATE_HOME", dir.c_str(), 1) == 0);
-    const auto path = fs::path(ConfigService::resolveActiveStateDir()) / "notification_history.enc";
-    TEST_CHECK(path == dir / "nythera" / "shell" / "notification_history.enc");
+    const auto path = fs::path(ConfigService::resolveActiveStateDir()) / "notifications" / "notification_history.enc";
+    TEST_CHECK(path == dir / "nythera/shell/notifications/notification_history.enc");
     const auto keyFile = dir / "storage-key";
     write(keyFile, std::string(64, '1'));
     security::SecretStore store;
@@ -286,8 +286,8 @@ namespace {
   void testClearBeforeUnlock(const fs::path& dir) {
     TEST_CHECK(setenv("NYTHERA_CONFIG_HOME", (dir / "config").c_str(), 1) == 0);
     TEST_CHECK(setenv("NYTHERA_STATE_HOME", dir.c_str(), 1) == 0);
-    const auto path = fs::path(ConfigService::resolveActiveStateDir()) / "notification_history.enc";
-    TEST_CHECK(path == dir / "nythera" / "shell" / "notification_history.enc");
+    const auto path = fs::path(ConfigService::resolveActiveStateDir()) / "notifications" / "notification_history.enc";
+    TEST_CHECK(path == dir / "nythera/shell/notifications/notification_history.enc");
     const auto keyFile = dir / "storage-key";
     write(keyFile, std::string(64, '1'));
     security::SecretStore store;

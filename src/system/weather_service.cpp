@@ -1,5 +1,6 @@
 #include "system/weather_service.h"
 
+#include "config/application_paths.h"
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
@@ -10,7 +11,6 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <ctime>
 #include <format>
 #include <fstream>
@@ -693,11 +693,8 @@ bool WeatherService::coordinatesValid() const noexcept {
 std::filesystem::path WeatherService::transportCacheDir() { return std::filesystem::path("/tmp") / "nythera-weather"; }
 
 std::filesystem::path WeatherService::stateCacheFilePath() {
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "nythera" / "weather.json";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "nythera" / "weather.json";
+  if (const auto cache = FileUtils::applicationCacheDir(FileUtils::Application::Shell); !cache.empty()) {
+    return std::filesystem::path(cache) / "weather.json";
   }
   return std::filesystem::path("/tmp") / "nythera-weather-cache.json";
 }

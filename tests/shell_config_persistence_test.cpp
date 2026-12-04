@@ -5,6 +5,7 @@
 #include "core/timer_manager.h"
 #include "core/toml.h"
 #include "ipc/ipc_service.h"
+#include "launcher/usage_tracker.h"
 #include "shell/config/config_validation_hooks.h"
 #include "shell/settings/settings_reload_gate.h"
 #include "test_check.h"
@@ -370,7 +371,7 @@ enabled = true
     TEST_CHECK(config.config().bars.size() == 1 && config.config().bars.at(0).name == "default");
 
     // Theme, dock, plugins, idle behaviors, and desktop widgets direct persistence.
-    const fs::path sharedThemePath = env.config() / "nythera" / "theme.toml";
+    const fs::path sharedThemePath = env.config() / "nythera" / "shared" / "theme.toml";
     config.setThemeMode(ThemeMode::Light);
     TEST_CHECK(config.setThemeColorScheme(PaletteSource::Builtin, "Ayu"));
     config.setDockEnabled(true);
@@ -437,12 +438,12 @@ enabled = true
   }
 
   void testSharedThemeOwnershipAndPrecedence() {
-    // 1. Fresh setup routes global [theme] writes to ~/.config/nythera/theme.toml without
+    // 1. Fresh setup routes global [theme] writes to ~/.config/nythera/shared/theme.toml without
     //    creating shell/ or triggering legacy mode, and routes non-theme keys to shell/config.toml.
     {
       const nythera::test::ScopedTestEnv env({.prefix = "nythera-shell-shared-theme-fresh"});
       const fs::path nytheraDir = env.config() / "nythera";
-      const fs::path themePath = nytheraDir / "theme.toml";
+      const fs::path themePath = nytheraDir / "shared" / "theme.toml";
       const fs::path shellConfig = nytheraDir / "shell" / "config.toml";
 
       ConfigService config{nythera::config::shell::validator(), nythera::config::shell::overrideEffectivenessChecker()};
@@ -471,7 +472,7 @@ enabled = true
     {
       const nythera::test::ScopedTestEnv env({.prefix = "nythera-shell-shared-theme-links"});
       const fs::path nytheraDir = env.config() / "nythera";
-      const fs::path themePath = nytheraDir / "theme.toml";
+      const fs::path themePath = nytheraDir / "shared" / "theme.toml";
       const fs::path shellConfig = nytheraDir / "shell" / "config.toml";
       const fs::path themeInclude = env.work() / "theme-include.toml";
       const fs::path realTheme = env.work() / "real-theme.toml";
@@ -479,10 +480,11 @@ enabled = true
       writeFile(themeInclude, "# Included palette\n[theme]\nbuiltin = \"Ayu\"\n");
       writeFile(
           realTheme,
-          "# Shared theme header\n[include]\nfiles = [\"../../work/theme-include.toml\"]\n\n[theme]\nmode = \"light\"\n"
+          "# Shared theme header\n[include]\nfiles = [\"../../../work/theme-include.toml\"]\n\n[theme]\nmode = "
+          "\"light\"\n"
       );
-      fs::create_directories(nytheraDir);
-      fs::create_symlink("../../work/real-theme.toml", themePath);
+      fs::create_directories(themePath.parent_path());
+      fs::create_symlink(realTheme.lexically_relative(themePath.parent_path()), themePath);
 
       ConfigService config{nythera::config::shell::validator(), nythera::config::shell::overrideEffectivenessChecker()};
       TEST_CHECK(config.config().theme.mode == ThemeMode::Light);
@@ -565,7 +567,7 @@ enabled = true
     {
       const nythera::test::ScopedTestEnv env({.prefix = "nythera-shell-shared-theme-crossfile"});
       const fs::path nytheraDir = env.config() / "nythera";
-      const fs::path themePath = nytheraDir / "theme.toml";
+      const fs::path themePath = nytheraDir / "shared" / "theme.toml";
       const fs::path shellConfig = nytheraDir / "shell" / "config.toml";
       const fs::path shellState = env.state() / "nythera" / "shell" / "state.toml";
 
@@ -679,13 +681,20 @@ enabled = true
           == "/legacy/dp2.png"
       );
       TEST_CHECK(readFile(legacySettings).contains("/legacy/wall.png"));
+
+      const auto shellState = env.state() / "nythera/shell";
+      fs::create_directories(shellState / "logs");
+      fs::create_directories(shellState / "plugins/data");
+      TEST_CHECK(ConfigService::resolveActiveStateDir() == legacyState.parent_path().string());
+      writeFile(shellState / "state.toml", "");
+      TEST_CHECK(ConfigService::resolveActiveStateDir() == shellState.string());
     }
   }
 
   void testSettingsIndicatorsCrudAndLiveReloadGate() {
     const nythera::test::ScopedTestEnv env({.prefix = "nythera-shell-stage4-settings"});
     const fs::path nytheraDir = env.config() / "nythera";
-    const fs::path themePath = nytheraDir / "theme.toml";
+    const fs::path themePath = nytheraDir / "shared" / "theme.toml";
     const fs::path shellConfig = nytheraDir / "shell" / "config.toml";
     const fs::path barsFile = nytheraDir / "shell" / "extra" / "bars.toml";
     const fs::path widgetsFile = nytheraDir / "shell" / "extra" / "widgets.toml";
@@ -846,6 +855,24 @@ enabled = true
     TEST_CHECK(uiRenderedThickness == 50);
   }
 
+  void testLauncherHistoryPaths() {
+    const nythera::test::ScopedTestEnv env({.prefix = "nythera-launcher-history"});
+    const auto state = env.state() / "nythera/shell";
+    writeFile(state / "usage/usage_counts.json", R"({"apps":{"existing":3}})");
+    writeFile(state / "history/recently_used.json", R"({"apps":["existing"]})");
+    UsageTracker tracker;
+    TEST_CHECK(tracker.getCount("apps", "existing") == 3);
+    TEST_CHECK(tracker.getRecentlyUsedIndex("apps", "existing") == 1);
+    tracker.record("apps", "new");
+    UsageTracker reloaded;
+    TEST_CHECK(reloaded.getCount("apps", "existing") == 3);
+    TEST_CHECK(reloaded.getCount("apps", "new") == 1);
+    TEST_CHECK(reloaded.getRecentlyUsedIndex("apps", "new") == 2);
+    TEST_CHECK(reloaded.getRecentlyUsedIndex("apps", "existing") == 1);
+    TEST_CHECK(!fs::exists(state / "usage_counts.json"));
+    TEST_CHECK(!fs::exists(state / "recently_used.json"));
+  }
+
 } // namespace
 
 int main() {
@@ -858,6 +885,7 @@ int main() {
     testStructuralMutationsAndInotify();
     testSharedThemeOwnershipAndPrecedence();
     testShellStateDirectoryAndLegacyStateCompatibility();
+    testLauncherHistoryPaths();
     testSettingsIndicatorsCrudAndLiveReloadGate();
   });
 }

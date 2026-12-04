@@ -1,5 +1,6 @@
 #include "theme/template_apply_service.h"
 
+#include "config/application_paths.h"
 #include "config/config_export.h"
 #include "config/config_service.h"
 #include "core/deferred_call.h"
@@ -48,7 +49,7 @@ namespace nythera::theme {
     }
 
     std::filesystem::path userTemplateConfigPath() {
-      const std::string configDir = FileUtils::configDir();
+      const std::string configDir = FileUtils::applicationConfigDir(FileUtils::Application::Shell);
       if (configDir.empty()) {
         return "nythera.toml";
       }

@@ -54,7 +54,7 @@ nythera
 
 ### Logs
 
-Nythera writes its main log to `$XDG_STATE_HOME/nythera/nythera-shell/nythera.log`. If `XDG_STATE_HOME` is unset, the fallback path is `~/.local/state/nythera/nythera-shell/nythera.log`. The previous file is retained as `nythera.log.1` when the current log reaches 1 MiB.
+Nythera writes its main log to `~/.local/state/nythera/shell/logs/nythera.log` by default. `NYTHERA_STATE_HOME` overrides the state root, followed by `XDG_STATE_HOME`. The previous file is retained as `nythera.log.1` when the current log reaches 1 MiB.
 
 ### Starting, stopping, and restarting Nythera
 

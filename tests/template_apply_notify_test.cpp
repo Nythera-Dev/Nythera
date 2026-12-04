@@ -5,19 +5,18 @@
 #include "config/config_service.h"
 #include "core/deferred_call.h"
 #include "tests/test_check.h"
+#include "tests/test_isolation.h"
 #include "theme/palette.h"
 #include "theme/template_apply_service.h"
 
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <string>
 #include <string_view>
 #include <thread>
-#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -98,15 +97,15 @@ namespace {
             + failed.string()
             + "'\nexit 1\n"
     );
-    writeFile(root / "input.tmpl", "generated theme\n");
+    const auto shellConfigDir = root / "config/nythera/shell";
+    std::filesystem::create_directories(shellConfigDir);
+    writeFile(shellConfigDir / "input.tmpl", "generated theme\n");
     writeFile(
-        root / "config" / "nythera" / "config.toml",
+        shellConfigDir / "config.toml",
         "[theme.templates.user.warning]\n"
         "enabled = true\n"
-        "input_path = \""
-            + (root / "input.tmpl").string()
-            + "\"\n"
-              "output_path = \""
+        "input_path = \"input.tmpl\"\n"
+        "output_path = \""
             + (fixture / "theme.out").string()
             + "\"\n"
               "post_hook = \"sh '"
@@ -115,9 +114,7 @@ namespace {
             + (async ? "" : "hook_async = false\n")
             + "\n[theme.templates.user.other]\n"
               "enabled = true\n"
-              "input_path = \""
-            + (root / "input.tmpl").string()
-            + "\"\n"
+              "input_path = \"input.tmpl\"\n"
               "output_path = \""
             + (fixture / "other.out").string()
             + "\"\n"
@@ -209,15 +206,8 @@ namespace {
 } // namespace
 
 int main() {
-  const std::filesystem::path root =
-      std::filesystem::temp_directory_path() / ("nythera-template-notify-" + std::to_string(::getpid()));
-  std::filesystem::remove_all(root);
-  std::filesystem::create_directories(root / "config" / "nythera");
-  std::filesystem::create_directories(root / "state");
-  std::filesystem::create_directories(root / "data");
-  ::setenv("NYTHERA_CONFIG_HOME", (root / "config").c_str(), 1);
-  ::setenv("NYTHERA_STATE_HOME", (root / "state").c_str(), 1);
-  ::setenv("NYTHERA_DATA_HOME", (root / "data").c_str(), 1);
+  const nythera::test::ScopedTestEnv env({.prefix = "nythera-template-notify"});
+  const auto& root = env.root();
 
   int applications = 0;
   int paletteChanges = 0;
@@ -280,9 +270,5 @@ int main() {
   testHookWarnings(root, /*async=*/true);
   testHookWarnings(root, /*async=*/false);
 
-  ::unsetenv("NYTHERA_CONFIG_HOME");
-  ::unsetenv("NYTHERA_STATE_HOME");
-  ::unsetenv("NYTHERA_DATA_HOME");
-  std::filesystem::remove_all(root);
   return 0;
 }

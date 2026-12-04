@@ -2,6 +2,7 @@
 
 #include "app/main_loop.h"
 #include "compositors/umbriel/umbriel_audio_provider.h"
+#include "config/application_paths.h"
 #include "config/config_types.h"
 #include "core/build_info.h"
 #include "core/deferred_call.h"
@@ -102,13 +103,18 @@ namespace {
       kLog.debug("startup phase {} took {:.1F}ms", label, ms);
     }
   }
+
+  std::filesystem::path shellThumbnailCacheDir() {
+    const auto cache = FileUtils::applicationCacheDir(FileUtils::Application::Shell);
+    return cache.empty() ? std::filesystem::path{} : std::filesystem::path(cache) / "thumbnails";
+  }
 } // namespace
 
 Application::Application()
     : m_lockKeysService(m_wayland),
       m_calendarService(m_configService, m_httpClient, m_secretStore, m_storageKeyProvider, &m_notificationManager),
-      m_gammaService(m_wayland), m_locationService(m_configService, m_httpClient),
-      m_weatherService(m_configService, m_httpClient) {
+      m_gammaService(m_wayland), m_thumbnailService(shellThumbnailCacheDir()),
+      m_locationService(m_configService, m_httpClient), m_weatherService(m_configService, m_httpClient) {
   m_notificationManager.loadPersistedHistory();
   notify::setInstance(&m_notificationManager);
 
@@ -161,7 +167,7 @@ Application::~Application() {
 }
 
 void Application::run(const std::function<void()>& startupReadyCallback) {
-  initLogFile({.application = "nythera-shell", .basename = "nythera"});
+  initLogFile({.application = "shell", .basename = "nythera"});
   initLogLevelFromEnvironment();
   kLog.info("nythera {}", nythera::build_info::displayVersion());
   // Claim the tray watcher name first. The tray UI itself is wired up later.

@@ -43,6 +43,6 @@ label = "Projects"
 order = 1
 ```
 
-Files reads the shared `~/.config/nythera/theme.toml` for its palette and mode. The existing Files transparency override can go in `~/.config/nythera/files/theme.toml` under `[theme]`. `transparency_mode` is a string with values `"solid"`, `"soft"`, or `"glass"`. Omitting it inherits `shell.panel.transparency_mode`, whose built-in value is `"solid"`. You can also define `[theme]` in an active Files TOML file. Files uses built-in fallbacks when shared settings are unavailable.
+Files reads the shared `~/.config/nythera/shared/theme.toml` for its palette and mode. The existing Files transparency override can go in `~/.config/nythera/files/theme.toml` under `[theme]`. `transparency_mode` is a string with values `"solid"`, `"soft"`, or `"glass"`. Omitting it inherits `shell.panel.transparency_mode`, whose built-in value is `"solid"`. You can also define `[theme]` in an active Files TOML file. Files uses built-in fallbacks when shared settings are unavailable.
 
 Window and pane sizes and sidebar expansion are [runtime state](/nythera/configuration/#runtime-state). Valid manual edits reload live, and invalid edits leave the last valid config active.

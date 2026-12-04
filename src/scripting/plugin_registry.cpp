@@ -2,7 +2,7 @@
 
 #include "core/log.h"
 #include "scripting/plugin_api.h"
-#include "util/file_utils.h"
+#include "scripting/plugin_source_paths.h"
 
 #include <algorithm>
 #include <system_error>
@@ -47,8 +47,8 @@ namespace scripting {
     if (roots.empty()) {
       // Implicit local source: the user data dir (honoring NYTHERA_DATA_HOME). When
       // the plugin manager is wired it injects the resolved git/path source roots.
-      if (const std::string data = FileUtils::dataDir(); !data.empty()) {
-        roots.emplace_back(std::filesystem::path(data) / "plugins");
+      if (const auto root = plugin_paths::localSourceRoot(); !root.empty()) {
+        roots.push_back(root);
       }
     }
     for (const auto& root : roots) {

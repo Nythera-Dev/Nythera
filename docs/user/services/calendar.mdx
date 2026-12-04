@@ -135,7 +135,7 @@ If Secret Service contains a matching credential but it remains locked after an 
 
 ## Event cache encryption
 
-Calendar titles, locations, names, and times are written only to the encrypted `$XDG_CACHE_HOME/nythera/calendar/events.enc` cache. Nythera derives a calendar-specific key from the shared storage master key, separate from the derived clipboard-history key.
+Calendar titles, locations, names, and times are written only to the encrypted `$XDG_CACHE_HOME/nythera/shell/calendar/events.enc` cache. Nythera derives a calendar-specific key from the shared storage master key, separate from the derived clipboard-history key.
 
 The default `[storage].key_source = "secret-service"` stores the master key in Secret Service. To use agenix, sops-nix, or another provisioner without a keyring, configure one authoritative file:
 

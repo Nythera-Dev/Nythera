@@ -1,5 +1,6 @@
 #include "system/location_service.h"
 
+#include "config/application_paths.h"
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
@@ -7,7 +8,6 @@
 #include "util/string_utils.h"
 
 #include <cmath>
-#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -289,11 +289,8 @@ std::filesystem::path LocationService::transportCacheDir() {
 }
 
 std::filesystem::path LocationService::stateCacheFilePath() {
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "nythera" / "location.json";
-  }
-  if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "nythera" / "location.json";
+  if (const auto cache = FileUtils::applicationCacheDir(FileUtils::Application::Shell); !cache.empty()) {
+    return std::filesystem::path(cache) / "location.json";
   }
   return std::filesystem::path("/tmp") / "nythera-location-cache.json";
 }

@@ -12,8 +12,8 @@ namespace {
 
 UsageTracker::UsageTracker() {
   const std::string dir = ConfigService::resolveActiveStateDir();
-  m_usageCountsPath = (dir.empty() ? "." : dir) + "/usage_counts.json";
-  m_recentlyUsedPath = (dir.empty() ? "." : dir) + "/recently_used.json";
+  m_usageCountsPath = (dir.empty() ? "." : dir) + "/usage/usage_counts.json";
+  m_recentlyUsedPath = (dir.empty() ? "." : dir) + "/history/recently_used.json";
 }
 
 void UsageTracker::record(std::string_view providerId, std::string_view resultId) {
@@ -120,6 +120,10 @@ void UsageTracker::save() const {
     nlohmann::json json = m_counts;
     std::ofstream file(m_usageCountsPath, std::ios::trunc);
     file << json.dump(2) << '\n';
+  }
+  std::filesystem::create_directories(std::filesystem::path(m_recentlyUsedPath).parent_path(), ec);
+  if (ec) {
+    return;
   }
   {
     nlohmann::json json = m_recentlyUsed;

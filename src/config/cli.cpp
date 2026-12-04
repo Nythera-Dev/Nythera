@@ -478,8 +478,7 @@ namespace nythera::config {
       };
       const char* flags[] = {"--source-config", "--source-state", "--source-data", "--source-cache"};
       const std::string targets[] = {
-          FileUtils::configDir(), FileUtils::stateDir(), FileUtils::dataDir(),
-          (base("XDG_CACHE_HOME", ".cache") / "nythera").string()
+          FileUtils::configDir(), FileUtils::stateDir(), FileUtils::dataDir(), FileUtils::cacheDir()
       };
       for (std::size_t i = 0; i < 4; ++i) {
         const auto root = base(roots[i].first, roots[i].second);

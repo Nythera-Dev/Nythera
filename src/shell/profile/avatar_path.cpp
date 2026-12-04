@@ -1,5 +1,6 @@
 #include "shell/profile/avatar_path.h"
 
+#include "config/application_paths.h"
 #include "config/config_service.h"
 #include "config/config_types.h"
 #include "core/log.h"
@@ -24,15 +25,8 @@ namespace {
   constexpr int kAvatarSourceWarnSize = 4 * kAccountsAvatarMaxSize;
 
   [[nodiscard]] std::filesystem::path avatarCacheDirectory() {
-    const char* cacheHome = std::getenv("XDG_CACHE_HOME");
-    const char* home = std::getenv("HOME");
-    if (cacheHome != nullptr && cacheHome[0] != '\0') {
-      return std::filesystem::path(cacheHome) / "nythera";
-    }
-    if (home != nullptr && home[0] != '\0') {
-      return std::filesystem::path(home) / ".cache" / "nythera";
-    }
-    return {};
+    const auto cache = FileUtils::applicationCacheDir(FileUtils::Application::Shell);
+    return std::filesystem::path(cache);
   }
 
   enum class AvatarPrepareError {

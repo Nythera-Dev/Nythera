@@ -939,7 +939,8 @@ void NotificationManager::schedulePersistHistory() {
 namespace {
   std::filesystem::path historyPath() {
     const auto dir = ConfigService::resolveActiveStateDir();
-    return dir.empty() ? std::filesystem::path{} : std::filesystem::path(dir) / "notification_history.enc";
+    return dir.empty() ? std::filesystem::path{}
+                       : std::filesystem::path(dir) / "notifications" / "notification_history.enc";
   }
 } // namespace
 

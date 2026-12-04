@@ -19,7 +19,7 @@ You can also add your own git repos or local directories.
 
 ## Enabling a plugin
 
-Nothing is active until you enable it - installed ≠ enabled. Enabling a plugin from a git source exports just that plugin's directory from the source repo cache into `$XDG_STATE_HOME/nythera/plugins/materialized/`. Nythera owns both the repo cache and exported runtime files.
+Nothing is active until you enable it - installed ≠ enabled. Enabling a plugin from a git source exports just that plugin's directory from the source repo cache into `$XDG_STATE_HOME/nythera/shell/plugins/materialized/`. Nythera owns both the repo cache and exported runtime files.
 
 ### From the settings GUI
 
@@ -85,9 +85,9 @@ enabled  = true
 
 The boolean form (`auto_update = true` / `false`) from earlier builds is no longer accepted - use `"all"` or `"none"`. `enabled = false` on a source prevents it from being scanned or updated while retaining its app-managed clone.
 
-Plugins placed by hand under `~/.local/share/nythera/plugins/<plugin>/` are discovered as a built-in **local** source - handy for development. Like every plugin, they must be enabled before they activate. See [File locations](/nythera/configuration/#file-locations) for where plugin code and everything else lives.
+Plugins placed by hand under `~/.local/share/nythera/shell/plugins/<plugin>/` are discovered as a built-in **local** source - handy for development. Like every plugin, they must be enabled before they activate. See [File locations](/nythera/configuration/#file-locations) for where plugin code and everything else lives.
 
-Git source operations are non-interactive. Private repos must be reachable through an already-working credential helper, SSH agent, or SSH config; otherwise clone/update fails and Nythera continues without prompting for a password. Git source runtime files are exported caches, not editable plugin state. Use a `path` source or `~/.local/share/nythera/plugins/` for local plugin development.
+Git source operations are non-interactive. Private repos must be reachable through an already-working credential helper, SSH agent, or SSH config; otherwise clone/update fails and Nythera continues without prompting for a password. Git source runtime files are exported caches, not editable plugin state. Use a `path` source or `~/.local/share/nythera/shell/plugins/` for local plugin development.
 
 A source `name` is its identity, so duplicate names in `[[plugins.source]]` are rejected with a config error. Replacing a git source with the same name but a different `location` deletes Nythera's app-managed repo cache and exported runtime files for that source, then re-fetches from the new location when needed.
 

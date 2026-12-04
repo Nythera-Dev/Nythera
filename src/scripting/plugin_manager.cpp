@@ -84,11 +84,12 @@ namespace scripting {
     }
 
     void removeManagedGitSourceStorage(const PluginSourceConfig& source) {
-      const std::string sourceBase = FileUtils::pluginSourcesDir();
+      const auto stateRoot = plugin_paths::stateRoot();
+      const auto sourceBase = stateRoot.empty() ? std::filesystem::path{} : stateRoot / "sources";
       if (!sourceBase.empty()) {
         (void)plugin_paths::removeTreeUnder(plugin_paths::sourceStorageRoot(source), sourceBase);
       }
-      const std::string materializedBase = FileUtils::pluginMaterializedDir();
+      const auto materializedBase = stateRoot.empty() ? std::filesystem::path{} : stateRoot / "materialized";
       if (!materializedBase.empty()) {
         (void)plugin_paths::removeTreeUnder(plugin_paths::gitMaterializedRoot(source), materializedBase);
       }
@@ -349,13 +350,11 @@ namespace scripting {
 
   std::unordered_set<std::string> PluginManager::localPluginIds() const {
     std::unordered_set<std::string> ids;
-    const std::string data = FileUtils::dataDir();
-    if (data.empty()) {
+    const auto localRoot = plugin_paths::localSourceRoot();
+    if (localRoot.empty()) {
       return ids;
     }
-    PluginSourceConfig localSource{
-        .kind = PluginSourceKind::Path, .name = "local", .location = (std::filesystem::path(data) / "plugins").string()
-    };
+    PluginSourceConfig localSource{.kind = PluginSourceKind::Path, .name = "local", .location = localRoot.string()};
     for (const auto& entry : discoverCatalog(localSource, CatalogAccess::LocalOnly).entries) {
       ids.insert(entry.id);
     }
@@ -760,12 +759,8 @@ namespace scripting {
       }
     };
 
-    if (const std::string data = FileUtils::dataDir(); !data.empty()) {
-      PluginSourceConfig localSource{
-          .kind = PluginSourceKind::Path,
-          .name = "local",
-          .location = (std::filesystem::path(data) / "plugins").string()
-      };
+    if (const auto localRoot = plugin_paths::localSourceRoot(); !localRoot.empty()) {
+      PluginSourceConfig localSource{.kind = PluginSourceKind::Path, .name = "local", .location = localRoot.string()};
       collect("local", discoverCatalog(localSource, access), localSource);
     }
     // Reverse config order: a later user source outranks earlier ones and the defaults.

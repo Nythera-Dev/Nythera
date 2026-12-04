@@ -7,6 +7,7 @@ struct PluginSourceConfig;
 namespace scripting::plugin_paths {
 
   [[nodiscard]] std::filesystem::path localSourceRoot();
+  [[nodiscard]] std::filesystem::path stateRoot();
   [[nodiscard]] std::filesystem::path sourceStorageRoot(const PluginSourceConfig& source);
   [[nodiscard]] std::filesystem::path gitRepoRoot(const PluginSourceConfig& source);
   [[nodiscard]] std::filesystem::path gitMaterializedRoot(const PluginSourceConfig& source);

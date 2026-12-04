@@ -1,5 +1,6 @@
 #include "scripting/plugin_source_paths.h"
 
+#include "config/application_paths.h"
 #include "config/config_types.h"
 #include "util/file_utils.h"
 
@@ -22,22 +23,27 @@ namespace scripting::plugin_paths {
   } // namespace
 
   std::filesystem::path localSourceRoot() {
-    const std::string data = FileUtils::dataDir();
+    const std::string data = FileUtils::applicationDataDir(FileUtils::Application::Shell);
     if (data.empty()) {
       return {};
     }
     return std::filesystem::path(data) / "plugins";
   }
 
+  std::filesystem::path stateRoot() {
+    const auto state = FileUtils::applicationStateDir(FileUtils::Application::Shell);
+    return state.empty() ? std::filesystem::path{} : std::filesystem::path(state) / "plugins";
+  }
+
   std::filesystem::path sourceStorageRoot(const PluginSourceConfig& source) {
     if (!isValidPluginSourceName(source.name)) {
       return {};
     }
-    const std::string base = FileUtils::pluginSourcesDir();
+    const auto base = stateRoot();
     if (base.empty()) {
       return {};
     }
-    return std::filesystem::path(base) / source.name;
+    return base / "sources" / source.name;
   }
 
   std::filesystem::path gitRepoRoot(const PluginSourceConfig& source) {
@@ -49,11 +55,11 @@ namespace scripting::plugin_paths {
     if (!isValidPluginSourceName(source.name)) {
       return {};
     }
-    const std::string base = FileUtils::pluginMaterializedDir();
+    const auto base = stateRoot();
     if (base.empty()) {
       return {};
     }
-    return std::filesystem::path(base) / source.name;
+    return base / "materialized" / source.name;
   }
 
   std::filesystem::path registryRoot(const PluginSourceConfig& source) {

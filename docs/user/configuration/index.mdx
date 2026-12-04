@@ -13,13 +13,14 @@ For most people the rule is simple: put your own configuration in `~/.config/nyt
 
 ```text
 ~/.config/nythera/
-├── theme.toml        # shared theme: [theme] - used by Shell and Files
 ├── shell/
-│   └── config.toml   # every other Nythera Shell setting
+│   └── config.toml
 ├── files/
-│   ├── config.toml   # Nythera Files preferences
+│   ├── config.toml
 │   └── theme.toml    # optional Files transparency override
-└── palettes/         # your own colour palettes (*.json)
+└── shared/
+    ├── theme.toml    # shared [theme] settings
+    └── palettes/
 
 ~/.local/state/nythera/
 ├── shell/            # Shell runtime state (never configuration)
@@ -31,12 +32,12 @@ For most people the rule is simple: put your own configuration in `~/.config/nyt
 
 The roots honour `NYTHERA_CONFIG_HOME`, `XDG_CONFIG_HOME`, and `NYTHERA_STATE_HOME` / `XDG_STATE_HOME` (in that order) and fall back to `~/.config` and `~/.local/state`. `NYTHERA_*_HOME` has the same "home root" shape as the XDG variables: `NYTHERA_CONFIG_HOME=/tmp/profile` reads `/tmp/profile/nythera/`. Use the Nythera-specific variables to run a separate profile without changing the environment inherited by apps launched from Nythera.
 
-- **`theme.toml`** holds the shared `[theme]` settings, including the mode, palette source, and template configuration. Shell and Files both read it. See [Theme](/nythera/theming/) and [App Theming](/nythera/theming/app-theming/) for the supported settings.
+- **`shared/theme.toml`** holds the shared `[theme]` settings, including the mode, palette source, and template configuration. Shell and Files both read it. See [Theme](/nythera/theming/) and [App Theming](/nythera/theming/app-theming/) for the supported settings.
 - **`shell/config.toml`** holds everything else. Nythera Shell reads every `*.toml` file directly inside `shell/` (sorted alphabetically) plus anything pulled in with `[include]`. A single `config.toml` is the easiest setup; split files are fine if you prefer tidy dotfiles.
 - **Defaults** are built in. Settings writes sparse configuration. Hand-written files can explicitly declare a default or an empty collection when that value is intentional. Run `nythera config export full` to inspect the effective settings, including defaults.
 
 ```toml
-# ~/.config/nythera/theme.toml
+# ~/.config/nythera/shared/theme.toml
 [theme]
 mode = "dark"
 source = "custom"
@@ -148,14 +149,16 @@ Later layers win. Because Settings writes into the same files, there is no extra
 
 `theme.toml` is the single place the theme is chosen. Nythera Shell and Nythera Files both read it. Files therefore follows the Shell theme, including live changes to mode, palette, and wallpaper-derived colours. Generated themes for other applications (the built-in and community templates listed in `[theme.templates]`) are rendered from the same theme and keep working unchanged. See [App Theming](/nythera/theming/app-theming/).
 
-Custom palettes stay in `~/.config/nythera/palettes/`, shared by both apps. Downloaded community palettes stay in `~/.local/state/nythera/community-palettes/`.
+Custom palettes stay in `~/.config/nythera/shared/palettes/`, shared by both apps. Downloaded community palettes stay in `~/.local/state/nythera/shared/community-palettes/`.
 
 ## Runtime state
 
-State is anything Nythera remembers that is not a setting you chose: the active wallpaper per monitor, window sizes, last-used values, history, and caches. It lives in `~/.local/state/nythera/shell/` and `~/.local/state/nythera/files/`, never in your config files, so wallpaper rotation does not dirty a version-controlled config.
+State is anything Nythera remembers that is not a setting you chose: the active wallpaper per monitor, window sizes, last-used values, and history. It lives in `~/.local/state/nythera/shell/` and `~/.local/state/nythera/files/`, never in your config files, so wallpaper rotation does not dirty a version-controlled config.
 
 - The active wallpaper paths (`[wallpaper]` `default`, `last`, and per-monitor `[wallpaper.monitors]`) are stored in `shell/state.toml`. Your wallpaper *preferences* (folders, fill mode, shuffle, favourites) remain settings in `shell/config.toml`. A path in `state.toml` wins over a `wallpaper.default.path` in your config.
 - Shell and Files each have their own state file, so they can no longer overwrite each other's data.
+- Shell stores recently used items in `history/`, notification history and assets in `notifications/`, screen time and usage counts in `usage/`, and logs in `logs/`.
+- Shell caches use `~/.cache/nythera/shell/`. Shared user schemas use `~/.local/share/nythera/shared/config-schemas/`. The cache and data roots honour `NYTHERA_CACHE_HOME` and `NYTHERA_DATA_HOME` before their respective XDG equivalents.
 - Support reports omit state contents because they can contain private runtime data.
 
 ## Upgrading from the old layout
@@ -180,19 +183,19 @@ Where Nythera keeps everything, by purpose:
 
 | What                  | Where                                                      | Purpose                                                        |
 | --------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| Shared theme          | `~/.config/nythera/theme.toml`                             | `[theme]`, read by Shell and Files                             |
+| Shared theme          | `~/.config/nythera/shared/theme.toml`                      | `[theme]`, read by Shell and Files                             |
 | Shell config          | `~/.config/nythera/shell/config.toml`                      | every other Shell setting; edited by you and by Settings       |
 | Files config          | `~/.config/nythera/files/config.toml`                      | Nythera Files preferences                                      |
 | Shell runtime state   | `~/.local/state/nythera/shell/`                            | `state.toml` (wallpaper paths, UI state), clipboard, history   |
 | Files runtime state   | `~/.local/state/nythera/files/state.toml`                  | window geometry and expanded sections                          |
 | Calendar credentials  | Desktop Secret Service or an explicit CalDAV password file | CalDAV passwords and Google refresh tokens                     |
 | Encrypted storage key | Desktop Secret Service or an explicit key file             | master key for encrypted clipboard history and calendar events |
-| Calendar event cache  | `$XDG_CACHE_HOME/nythera/calendar/events.enc`              | encrypted last-known-good events                               |
-| Custom palettes       | `~/.config/nythera/palettes/`                              | your own colour palette files                                  |
-| Local plugins         | `~/.local/share/nythera/plugins/`                          | plugins you install or place by hand                           |
-| Plugin source repos   | `~/.local/state/nythera/plugins/sources/`                  | git-source repo caches, re-fetchable                           |
-| Exported plugin files | `~/.local/state/nythera/plugins/materialized/`             | runtime files exported from git sources                        |
-| Community palettes    | `~/.local/state/nythera/community-palettes/`               | downloaded catalogue, re-fetchable                             |
+| Calendar event cache  | `$XDG_CACHE_HOME/nythera/shell/calendar/events.enc`        | encrypted last-known-good events                               |
+| Custom palettes       | `~/.config/nythera/shared/palettes/`                       | your own colour palette files                                  |
+| Local plugins         | `~/.local/share/nythera/shell/plugins/`                    | plugins you install or place by hand                           |
+| Plugin source repos   | `~/.local/state/nythera/shell/plugins/sources/`            | git-source repo caches, re-fetchable                           |
+| Exported plugin files | `~/.local/state/nythera/shell/plugins/materialized/`       | runtime files exported from git sources                        |
+| Community palettes    | `~/.local/state/nythera/shared/community-palettes/`        | downloaded catalogue, re-fetchable                             |
 | Community templates   | `~/.local/state/nythera/shell/community-templates/`        | downloaded catalogue, re-fetchable                             |
 
 It comes down to **three storage owners**:

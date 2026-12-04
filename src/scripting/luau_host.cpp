@@ -1,4 +1,3 @@
-#include "scripting/upstream_plugin_source.h"
 #include "scripting/luau_host.h"
 
 #include "compositors/compositor_platform.h"
@@ -15,10 +14,12 @@
 #include "render/text/font_registry.h"
 #include "scripting/plugin_bindings.h"
 #include "scripting/plugin_id.h"
+#include "scripting/plugin_source_paths.h"
 #include "scripting/plugin_state_store.h"
 #include "scripting/script_api_context.h"
 #include "scripting/script_io_pool.h"
 #include "scripting/ui_handler_table.h"
+#include "scripting/upstream_plugin_source.h"
 #include "system/app_identity.h"
 #include "system/desktop_entry.h"
 #include "system/disk_mounts.h"
@@ -1405,12 +1406,13 @@ namespace {
       lua_pushstring(L, "no host");
       return 2;
     }
-    const std::string dir = FileUtils::pluginDataDir(host->pluginId());
-    if (dir.empty()) {
+    const auto root = scripting::plugin_paths::stateRoot();
+    if (root.empty() || host->pluginId().empty()) {
       lua_pushnil(L);
       lua_pushstring(L, "no state directory");
       return 2;
     }
+    const std::string dir = (root / "data" / host->pluginId()).string();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     if (!ec) {

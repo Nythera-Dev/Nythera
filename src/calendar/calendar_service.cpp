@@ -10,6 +10,7 @@
 #include "calendar/ical_parser.h"
 #include "calendar/sync_failure.h"
 #include "calendar/vdir_reader.h"
+#include "config/application_paths.h"
 #include "config/config_service.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
@@ -23,7 +24,6 @@
 #include <algorithm>
 #include <cctype>
 #include <condition_variable>
-#include <cstdlib>
 #include <deque>
 #include <iterator>
 #include <memory>
@@ -1547,16 +1547,8 @@ CalendarService::CredentialOperationResult CalendarService::operationResult(secu
 }
 
 std::filesystem::path CalendarService::cacheFilePath() {
-  const char* xdgCache = std::getenv("XDG_CACHE_HOME");
-  std::filesystem::path base;
-  if (xdgCache != nullptr && xdgCache[0] != '\0') {
-    base = xdgCache;
-  } else if (const char* home = std::getenv("HOME"); home != nullptr) {
-    base = std::filesystem::path(home) / ".cache";
-  } else {
-    base = "/tmp";
-  }
-  return base / "nythera" / "calendar" / "events.enc";
+  const auto cache = FileUtils::applicationCacheDir(FileUtils::Application::Shell);
+  return std::filesystem::path(cache.empty() ? "/tmp/nythera" : cache) / "calendar" / "events.enc";
 }
 
 std::filesystem::path CalendarService::legacyCacheFilePath() {
