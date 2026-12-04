@@ -53,7 +53,15 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
   3. Run `git push gitgud dev`.
   4. Verify both remote `dev` branches match local `dev`.
 - If a push fails, investigate the failure before retrying. Preserve history and use the same commit on both remotes; never force-push without explicit authorisation.
-- Keep manual acceptance testing and release approval separate from `dev` publication. The maintainer manually promotes approved NytheraLib and Nythera Files snapshots to `testing` for the existing AUR workflow. Update `main` or `testing` only with separate release authorisation.
+- Use Conventional Commits for development changes: `fix` produces a patch increment, `feat` a minor increment, breaking changes a minor increment while pre-1.0, and documentation-only changes no increment. Release Please manages independent version checkpoints through PRs targeting `dev`; do not manually bump versions for routine releases.
+
+#### CI/CD and release authorisation
+
+- Follow the shared [release process in the Nythera Knowledge Base](https://github.com/Nythera-Dev/NytheraKnowledgeBase/blob/main/subsystems/release.md). Development validation runs on pushes and PRs targeting `dev`; AUR publication targets `testing`. Leave application `main` untouched.
+- Keep manual acceptance and release authorisation separate from ordinary development publication. A maintainer's explicit instruction to release a project is the release decision; normal development approval is not release approval.
+- The agreed automated release process must handle version-PR merging, validation, dependency coordination, promotion to `testing` and AUR publication after that single release authorisation. Independent releases are preferred where compatible; publish Lib before dependent consumers when required, and coordinate affected consumers when Lib changes break compatibility.
+- **Rollout status:** version PR creation, shared validation and dependency-aware publication are implemented on `dev`; automated version-PR merging and coordinated promotion are still outstanding. Do not assume a release entry point exists until verified. Do not substitute manual version-PR merges, branch promotions or AUR publication for the missing orchestration. Once implemented, invoke the verified release entry point only on explicit maintainer release authorisation.
+- Implementation validation must not publish to AUR or push to `testing`. Report actual hosted CI results separately from local checks and successful Git pushes.
 
 ### Baseline test isolation and data safety
 
@@ -111,4 +119,4 @@ Keep Nythera lightweight, responsive, reliable and maintainable. Prefer proven a
 - For the first Noctalia update, start from the verified shared-ancestor SHA in `docs/UPSTREAM-INTEGRATION.md` and verify it against freshly fetched history; no upstream merge has occurred since the fork. For later updates, track the last upstream target merged/imported and carry forward exclusions or deferred items. Never infer completeness from ahead/behind counts, a clean merge, or selective imports.
 - Account for each relevant upstream change as incorporated, adapted, deliberately excluded, deferred, or blocked, with rationale. A clean Git merge and successful build alone do not prove compatibility.
 - Follow `docs/UPSTREAM-INTEGRATION.md`, check impacted entries in `docs/NYTHERA-CUSTOMISATIONS.md`, and record actual validation plus unresolved work before declaring completion.
-- GitHub CI currently runs on pull requests and pushes to `main`, not ordinary pushes to `dev`. Do not treat a successful `dev` push as proof that CI passed; report actual checks performed.
+- GitHub CI runs on pushes and pull requests targeting `dev`. Do not treat a successful `dev` push as proof that CI passed; report actual checks performed.
