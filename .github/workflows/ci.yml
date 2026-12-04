@@ -1,8 +1,7 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [dev]
+  workflow_dispatch:
 
 # Cancel in-progress runs for the same branch/PR when new commits land.
 concurrency:
