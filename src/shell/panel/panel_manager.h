@@ -242,9 +242,7 @@ private:
   [[nodiscard]] bool usesChamferedIslandReveal() const noexcept {
     return m_fullWidthIslandReveal && m_islandBar.screenWrap && m_islandBar.wrapChamfer;
   }
-  [[nodiscard]] bool stagesIslandExpansion() const noexcept {
-    return m_fullWidthIslandReveal && !usesChamferedIslandReveal();
-  }
+  [[nodiscard]] bool stagesIslandExpansion() const noexcept { return m_fullWidthIslandReveal; }
   void publishAttachedPanelGeometry(
       float revealProgress, const std::optional<attached_panel::IslandRevealBounds>& reveal = std::nullopt
   );

@@ -210,6 +210,41 @@ int main() {
       assert(r.x >= 0 && r.y >= 0 && r.x + r.width <= 10 && r.y + r.height <= 10);
   }
   {
+    constexpr int width = 1000;
+    constexpr int height = 600;
+    constexpr int leftThickness = 40;
+    const auto backing = screen_wrap::wallpaperBackingRects(
+        width, height, {0, 30, 25, leftThickness + screen_wrap::leftBackingExtension}
+    )[3];
+    const auto contains = [](const screen_wrap::Rect& r, int x, int y) {
+      return x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
+    };
+    for (const auto edge : {"top", "bottom", "left", "right"}) {
+      // Open and close, then switch wide to narrow and narrow to wide.
+      // Each buffer is independently sufficient while any other strip is stale.
+      for (const int panelDepth : {0, 320, 0, 320, 140, 320, 0}) {
+        auto g = screen_wrap::geometry(width, height, 6, 20, 0, "top", false);
+        screen_wrap::reserveIslandSpace(g, "top", 60);
+        screen_wrap::reserveIslandSpace(g, "bottom", 25);
+        screen_wrap::reserveIslandSpace(g, "left", leftThickness);
+        screen_wrap::reserveIslandSpace(g, "right", 30);
+        screen_wrap::reserveIslandSpace(g, edge, panelDepth);
+        screen_wrap::keepLeftBackingOnOneStrip(g, backing.width);
+
+        const auto& left = g.strips[2];
+        assert(left.x == 0 && left.y == 0 && left.height == height);
+        for (int y = backing.y; y < backing.y + backing.height; ++y) {
+          for (int x = backing.x; x < backing.x + backing.width; ++x) {
+            assert(contains(left, x, y));
+            assert(!contains(g.strips[0], x, y));
+            assert(!contains(g.strips[1], x, y));
+            assert(!contains(g.strips[3], x, y));
+          }
+        }
+      }
+    }
+  }
+  {
     BarConfig top, left;
     top.position = "top"; top.screenWrap = true; top.thickness = 50;
     left = top; left.position = "left"; left.thickness = 40;
@@ -341,33 +376,26 @@ int main() {
     for (const auto target : {wide, narrow, wide}) {
       const bool isWide = target == wide;
       const float panelDepth = isWide ? 350.0F : 75.0F;
-      const float openDepth = shoulder.depth + panelDepth;
       const float extent = target.end - target.begin;
-      const auto atTime = [&](float time) {
-        return attached_panel::islandRevealBounds(
-            compact, target, panelDepth, applyEasing(attached_panel::islandDepthEasing, time)
-        );
-      };
-      assert(atTime(0.0F).span == compact && atTime(0.0F).depth == 0.0F);
-      const auto leadIn = atTime(0.1F);
-      assert(leadIn.span != compact && leadIn.span != target);
-      assert(leadIn.depth > 0.0F);
-      assert(std::abs((leadIn.span.end - compact.end) / (target.end - compact.end)) > 3.0F * leadIn.depth / panelDepth);
-      const auto settled = atTime(0.25F);
-      assert(settled.span == target && settled.depth > leadIn.depth && settled.depth < panelDepth / 4.0F);
-      for (float time : {0.25F, 0.5F, 0.75F, 1.0F}) {
-        const auto opening = atTime(time);
-        const float closingDepth = 1.0F - applyEasing(attached_panel::islandDepthEasing, 1.0F - time);
-        const auto closing = attached_panel::islandRevealBounds(compact, target, panelDepth, closingDepth);
-        assert(opening.span == target && closing.span == opening.span);
-        assert(std::abs(opening.depth - closing.depth) < 0.001F);
-      }
-
-      for (float progress : {0.0F, 0.001F, 0.5F, 1.0F, 0.5F, 0.001F, 0.0F}) {
-        const auto reveal = attached_panel::islandRevealBounds(compact, target, panelDepth, progress);
+      // Walk both legs in both directions. Width runs at zero depth, and
+      // every depth sample uses the incoming panel's full target span.
+      for (const auto [expansion, progress] :
+           {std::pair{0.0F, 0.0F},
+            {0.5F, 0.0F},
+            {1.0F, 0.0F},
+            {1.0F, 0.5F},
+            {1.0F, 1.0F},
+            {1.0F, 0.5F},
+            {1.0F, 0.0F},
+            {0.5F, 0.0F},
+            {0.0F, 0.0F}}) {
+        const auto reveal = attached_panel::islandRevealBounds(compact, target, panelDepth, expansion, progress);
+        assert(reveal.depth == panelDepth * progress);
+        assert(reveal.span.begin == std::lerp(compact.begin, target.begin, expansion));
+        assert(reveal.span.end == std::lerp(compact.end, target.end, expansion));
         frame = closed;
         screen_wrap::appendChamferedTool(
-            frame, shoulder, reveal.span, shoulder.depth + reveal.depth, compact, openDepth
+            frame, shoulder, reveal.span, shoulder.depth + reveal.depth, compact, expansion
         );
         for (const auto direction :
              {AttachedRevealDirection::Down, AttachedRevealDirection::Up, AttachedRevealDirection::Right,
@@ -384,7 +412,7 @@ int main() {
           assert((side ? clip.width : clip.height) == reveal.depth);
           assert((side ? clip.x : clip.y) == across + (reverse ? panelDepth - reveal.depth : 0.0F));
         }
-        if (progress == 0.0F) {
+        if (expansion == 0.0F) {
           assert(frame == closed);
           continue;
         }
@@ -392,9 +420,9 @@ int main() {
         const auto& body = frame.bands.back();
         assert(body.spans[1] == reveal.span);
         assert(body.depth == shoulder.depth + reveal.depth);
-        if (progress == 0.001F) {
-          assert(std::abs(shoulder.depth - body.outer - reveal.depth) < 0.001F);
-          assert(screenFrameDistance(frame, 450.0F, 35.0F) == screenFrameDistance(closed, 450.0F, 35.0F));
+        if (progress == 0.0F) {
+          assert(body.depth == shoulder.depth && body.outer < body.depth);
+          assert(screenFrameDistance(frame, 450.0F, 51.0F) > 0.0F);
         }
         if (progress == 1.0F) {
           assert(body.outer == 0.0F && body.radius == shoulder.radius);

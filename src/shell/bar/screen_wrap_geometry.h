@@ -11,7 +11,7 @@ namespace screen_wrap {
 
   struct Geometry {
     int width, height, left, top, right, bottom, radius;
-    // Disjoint buffers: the long strips own the corners. No full-screen buffer.
+    // Disjoint buffers. No full-screen buffer.
     std::array<Rect, 4> strips;
   };
 
@@ -70,5 +70,23 @@ namespace screen_wrap {
       strip.width = std::max(strip.width, std::min(depth, g.width - other - 1));
       strip.x = left ? 0 : g.width - strip.width;
     }
+  }
+
+  // Keep the left backing at the output origin in a single buffer. Changes
+  // to the top or bottom strip height then leave its entire coverage in place.
+  inline void keepLeftBackingOnOneStrip(Geometry& g, int minimumWidth) {
+    if (minimumWidth <= 0) {
+      return;
+    }
+    auto& left = g.strips[2];
+    const int leftWidth = std::max(left.width, std::min(minimumWidth, g.width - 1));
+    left = {0, 0, leftWidth, g.height};
+    for (int i : {0, 1}) {
+      g.strips[i].x = leftWidth;
+      g.strips[i].width = g.width - leftWidth;
+    }
+    auto& right = g.strips[3];
+    right.x = std::max(right.x, leftWidth);
+    right.width = g.width - right.x;
   }
 } // namespace screen_wrap

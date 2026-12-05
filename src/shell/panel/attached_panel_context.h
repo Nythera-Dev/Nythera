@@ -22,6 +22,7 @@ struct AttachedPanelGeometry {
   std::string hazeProfile;
   // Dynamic-island hosts follow this same reveal instead of starting a second animation.
   float revealProgress = 1.0F;
+  float islandExpansionProgress = 0.0F;
   int islandIndex = -1;
   std::array<float, 2> islandToolSpan{};
   std::array<float, 2> islandSpan{}; // animated output-local span for ordinary islands
@@ -57,16 +58,12 @@ namespace attached_panel {
     float depth;
   };
 
-  [[nodiscard]] constexpr IslandRevealBounds
-  islandRevealBounds(ScreenFrameSpan compact, ScreenFrameSpan target, float panelDepth, float progress) noexcept {
-    // With the symmetric depth easing, the footprint settles about one
-    // fifth of the way through opening, then retracts late on closing.
-    constexpr float settledDepth = 0.10F;
-    const float along = std::clamp(progress / settledDepth, 0.0F, 1.0F);
-    const float footprint = along * along * (3.0F - 2.0F * along);
+  [[nodiscard]] constexpr IslandRevealBounds islandRevealBounds(
+      ScreenFrameSpan compact, ScreenFrameSpan target, float panelDepth, float expansion, float reveal
+  ) noexcept {
     return {
-        {std::lerp(compact.begin, target.begin, footprint), std::lerp(compact.end, target.end, footprint)},
-        panelDepth * progress
+        {std::lerp(compact.begin, target.begin, expansion), std::lerp(compact.end, target.end, expansion)},
+        panelDepth * reveal
     };
   }
 

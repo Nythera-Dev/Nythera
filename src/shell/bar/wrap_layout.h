@@ -12,11 +12,12 @@
 namespace screen_wrap {
   inline void appendChamferedTool(
       ScreenFrameContour& contour, const ScreenFrameBand& shoulder, ScreenFrameSpan span, float depth,
-      ScreenFrameSpan compact, float openDepth
+      ScreenFrameSpan compact, float expansion
   ) {
-    // The tool grows out of the compact shoulder, which retains its chamfer.
+    // Expand the band inside the bar first. It extends past the seam only in
+    // the depth phase, while the compact shoulder keeps its original chamfer.
     const float visibleDepth = depth - shoulder.depth;
-    if (visibleDepth <= 0.0F || span.end <= span.begin) {
+    if (expansion <= 0.0F || span.end <= span.begin) {
       return;
     }
     const float chamferRadius = std::max(
@@ -28,11 +29,7 @@ namespace screen_wrap {
     body.edgeAttached = false;
     body.softChamfer = false;
     const float openOuter = std::max(0.0F, shoulder.depth - 2.0F * std::max(shoulder.radius, chamferRadius));
-    // A thin reveal begins at the shoulder seam. It cannot immediately paint
-    // a wide band above the body that has actually come into view.
-    const float overlapDepth = std::min(shoulder.depth - openOuter, openDepth - shoulder.depth);
-    body.outer = overlapDepth > 0.0F ? std::lerp(shoulder.depth, openOuter, std::min(1.0F, visibleDepth / overlapDepth))
-                                     : openOuter;
+    body.outer = std::lerp(shoulder.depth, openOuter, expansion);
     body.depth = depth;
     const float exposed = std::max({visibleDepth, compact.begin - span.begin, span.end - compact.end});
     const float radius = std::lerp(

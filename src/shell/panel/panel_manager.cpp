@@ -1731,16 +1731,18 @@ void PanelManager::closePanel(bool animateClose) {
         });
       };
       if (stagesIslandExpansion()) {
-        const auto collapseIsland = [this, gen, destroyAfterClose] {
+        const float closedThreshold = usesChamferedIslandReveal() ? 0.0F : 0.001F;
+        const auto collapseIsland = [this, gen, destroyAfterClose, closedThreshold] {
           if (m_destroyGeneration != gen || !m_closing) {
             return;
           }
-          if (m_attachedIslandExpansionProgress <= 0.001F) {
+          if (m_attachedIslandExpansionProgress <= closedThreshold) {
             destroyAfterClose();
             return;
           }
           m_animations.animate(
-              m_attachedIslandExpansionProgress, 0.0F, Style::animNormal, Easing::EaseInOutQuad,
+              m_attachedIslandExpansionProgress, 0.0F,
+              usesChamferedIslandReveal() ? Style::animFast : Style::animNormal, Easing::EaseInOutQuad,
               [this](float v) {
                 m_attachedIslandExpansionProgress = v;
                 applyAttachedReveal(m_attachedRevealProgress);
@@ -1748,7 +1750,7 @@ void PanelManager::closePanel(bool animateClose) {
               destroyAfterClose, m_attachedRevealClipNode
           );
         };
-        if (m_attachedRevealProgress > 0.001F) {
+        if (m_attachedRevealProgress > closedThreshold) {
           m_animations.animate(
               m_attachedRevealProgress, 0.0F, Style::animNormal, Easing::EaseInOutQuad,
               [this](float v) { applyAttachedReveal(v); }, collapseIsland, m_attachedRevealClipNode
@@ -1758,8 +1760,7 @@ void PanelManager::closePanel(bool animateClose) {
         }
       } else {
         m_animations.animate(
-            m_attachedRevealProgress, 0.0F, Style::animNormal,
-            usesChamferedIslandReveal() ? attached_panel::islandDepthEasing : Easing::EaseInOutQuad,
+            m_attachedRevealProgress, 0.0F, Style::animNormal, Easing::EaseInOutQuad,
             [this](float v) { applyAttachedReveal(v); }, destroyAfterClose, m_attachedRevealClipNode
         );
       }
@@ -2715,7 +2716,8 @@ void PanelManager::applyAttachedReveal(float progress) {
           static_cast<float>(m_islandBar.wrapJoinDistance), static_cast<float>(m_islandBar.thickness)
       );
       chamferedReveal = attached_panel::islandRevealBounds(
-          m_attachedCompactSpan, target, side ? panelW : panelH, m_attachedRevealProgress
+          m_attachedCompactSpan, target, side ? panelW : panelH, m_attachedIslandExpansionProgress,
+          m_attachedRevealProgress
       );
     }
     const auto clip = chamferedReveal
@@ -2989,7 +2991,8 @@ void PanelManager::startAttachedOpenAnimation() {
   m_attachedOpenAnimationPending = false;
   if (stagesIslandExpansion()) {
     m_animations.animate(
-        m_attachedIslandExpansionProgress, 1.0F, Style::animNormal, Easing::EaseOutCubic,
+        m_attachedIslandExpansionProgress, 1.0F, usesChamferedIslandReveal() ? Style::animFast : Style::animNormal,
+        Easing::EaseOutCubic,
         [this](float v) {
           m_attachedIslandExpansionProgress = v;
           applyAttachedReveal(m_attachedRevealProgress);
@@ -2999,7 +3002,8 @@ void PanelManager::startAttachedOpenAnimation() {
             return;
           }
           m_animations.animate(
-              m_attachedRevealProgress, 1.0F, Style::animNormal, Easing::EaseOutCubic,
+              m_attachedRevealProgress, 1.0F, Style::animNormal,
+              usesChamferedIslandReveal() ? attached_panel::islandDepthEasing : Easing::EaseOutCubic,
               [this](float v) { applyAttachedReveal(v); }, {}, m_attachedRevealClipNode
           );
         },
@@ -3008,8 +3012,7 @@ void PanelManager::startAttachedOpenAnimation() {
     return;
   }
   m_animations.animate(
-      m_attachedRevealProgress, 1.0F, Style::animNormal,
-      usesChamferedIslandReveal() ? attached_panel::islandDepthEasing : Easing::EaseOutCubic,
+      m_attachedRevealProgress, 1.0F, Style::animNormal, Easing::EaseOutCubic,
       [this](float v) { applyAttachedReveal(v); }, {}, m_attachedRevealClipNode
   );
 }
@@ -3032,6 +3035,7 @@ void PanelManager::publishAttachedPanelGeometry(
   auto geometry = *m_attachedPanelGeometry;
   geometry.hazeProfile = m_activePanelId;
   geometry.revealProgress = progress;
+  geometry.islandExpansionProgress = islandProgress;
   if (m_islandPresentation) {
     const bool vertical = m_attachedRevealDirection == AttachedRevealDirection::Left
         || m_attachedRevealDirection == AttachedRevealDirection::Right;

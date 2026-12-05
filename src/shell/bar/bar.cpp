@@ -2701,12 +2701,15 @@ void Bar::setAttachedPanelGeometry(
     if (geometry && geometry->islandIndex >= 0) {
       const auto& config = instance->barConfig;
       const bool vertical = config.position == "left" || config.position == "right";
+      const float bufferDepth = geometry->revealProgress > 0.0F
+          ? static_cast<float>(config.thickness) + geometry->islandSurface[vertical ? 2 : 3]
+          : 0.0F;
       // Queue the wrap repaint with the panel reveal, without waiting for an
       // unrelated layout frame on the bar's widget surface.
       instance->screenWrap->setAttachedTool(
-          ScreenFrameSpan{geometry->islandToolSpan[0], geometry->islandToolSpan[1]}, geometry->islandDepth,
-          static_cast<float>(config.thickness) + geometry->islandSurface[vertical ? 2 : 3], geometry->islandIndex,
-          geometry->backdrop, geometry->hazeProfile, geometry->islandSurface
+          ScreenFrameSpan{geometry->islandToolSpan[0], geometry->islandToolSpan[1]}, geometry->islandDepth, bufferDepth,
+          geometry->islandIndex, geometry->backdrop, geometry->hazeProfile, geometry->islandSurface,
+          geometry->islandExpansionProgress
       );
     }
     return;
