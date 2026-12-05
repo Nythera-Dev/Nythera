@@ -47,11 +47,24 @@ namespace scripting {
   inline constexpr std::uint32_t kUmbrielActionPluginApiVersion = 45;
   inline constexpr std::uint32_t kGpuMonitoringPluginApiVersion = 46;
   inline constexpr std::uint32_t kSecretSettingPluginApiVersion = 47;
-  inline constexpr std::uint32_t kCurrentPluginApiVersion = kSecretSettingPluginApiVersion;
+  inline constexpr std::uint32_t kSleepCallbacksPluginApiVersion = 48;
+  inline constexpr std::uint32_t kPanelLayerFollowPluginApiVersion = 49;
+  inline constexpr std::uint32_t kPixelStreamFitPluginApiVersion = 50;
+  inline constexpr std::uint32_t kMediaPlayerPluginApiVersion = 51;
+  inline constexpr std::uint32_t kDeclarativeCompositingPluginApiVersion = 52;
+  inline constexpr std::uint32_t kNightLightPluginApiVersion = 53;
+  inline constexpr std::uint32_t kCompositorSubscribePluginApiVersion = 54;
+  inline constexpr std::uint32_t kRingPluginApiVersion = 55;
+  inline constexpr std::uint32_t kNotificationActionsPluginApiVersion = 56;
+  inline constexpr std::uint32_t kPanelCaptureKeysRepeatPluginApiVersion = 57;
+  inline constexpr std::uint32_t kNightLightTemperaturePluginApiVersion = 58;
+  inline constexpr std::uint32_t kOutputPixelSizePluginApiVersion = 59;
+  inline constexpr std::uint32_t kUiSegmentedPluginApiVersion = 60;
+  inline constexpr std::uint32_t kCurrentPluginApiVersion = kUiSegmentedPluginApiVersion;
 
   static_assert(kOldestSupportedPluginApiVersion <= kCurrentPluginApiVersion);
 
-  [[nodiscard]] constexpr bool supportsPluginApiVersion(std::uint32_t version) {
+  constexpr bool supportsPluginApiVersion(std::uint32_t version) {
     return version >= kOldestSupportedPluginApiVersion && version <= kCurrentPluginApiVersion;
   }
 

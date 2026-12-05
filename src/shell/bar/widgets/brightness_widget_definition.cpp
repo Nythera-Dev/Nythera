@@ -1,7 +1,13 @@
 #include "shell/bar/widgets/brightness_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 const nythera::bar::WidgetDefinition<BrightnessWidget::Options>& brightnessWidgetDefinition() {
   using nythera::bar::field;
+  using nythera::bar::glyphPositionField;
+  using nythera::bar::peekDelayField;
+  using nythera::bar::peekField;
+  using nythera::bar::whenAllTrue;
   using Options = BrightnessWidget::Options;
 
   static const nythera::bar::WidgetDefinition<Options> definition{
@@ -14,6 +20,9 @@ const nythera::bar::WidgetDefinition<BrightnessWidget::Options>& brightnessWidge
               field<&Options::showLabel>({
                   .key = "show_label",
               }),
+              glyphPositionField<Options>(whenAllTrue({"show_glyph", "show_label"})),
+              peekField<Options>(whenAllTrue({"show_glyph", "show_label"})),
+              peekDelayField<Options>(whenAllTrue({"show_glyph", "show_label"})),
               field<&Options::showWhenUnavailable>({
                   .key = "show_when_unavailable",
               }),

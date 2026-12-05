@@ -44,13 +44,11 @@ namespace {
   constexpr Easing kWallpaperTransitionEasing = Easing::EaseInOutCubic;
   constexpr std::string_view kGlobalShuffleScope = "global";
 
-  [[nodiscard]] std::string outputShuffleScope(std::string_view connector) {
-    return std::string("output:").append(connector);
-  }
+  std::string outputShuffleScope(std::string_view connector) { return std::string("output:").append(connector); }
 
-  [[nodiscard]] Color defaultWallpaperColor() { return rgba(0.0F, 0.0F, 0.0F, 1.0F); }
+  Color defaultWallpaperColor() { return rgba(0.0F, 0.0F, 0.0F, 1.0F); }
 
-  [[nodiscard]] float transitionProgressForTime(float time) {
+  float transitionProgressForTime(float time) {
     return applyEasing(kWallpaperTransitionEasing, std::clamp(time, 0.0F, 1.0F));
   }
 
@@ -58,11 +56,11 @@ namespace {
     instance.transitionTime = std::clamp(time, 0.0F, 1.0F);
   }
 
-  [[nodiscard]] float transitionTargetTime(WallpaperTransitionDirection direction) {
+  float transitionTargetTime(WallpaperTransitionDirection direction) {
     return direction == WallpaperTransitionDirection::Forward ? 1.0F : 0.0F;
   }
 
-  [[nodiscard]] std::optional<WallpaperTransitionDirection>
+  std::optional<WallpaperTransitionDirection>
   directionForPath(const WallpaperInstance& instance, const std::string& path) {
     if (path == instance.currentPath) {
       return WallpaperTransitionDirection::Reverse;
@@ -121,6 +119,7 @@ namespace {
     case WallpaperTransition::Melt:
       params.angle = randomFloat(0.0F, 360.0F);
       break;
+    case WallpaperTransition::Crt:
     case WallpaperTransition::Fade:
     default:
       break;
@@ -129,7 +128,7 @@ namespace {
     return params;
   }
 
-  [[nodiscard]] std::optional<std::string>
+  std::optional<std::string>
   resolveWallpaperPath(std::string_view path, std::optional<std::string_view> callerCwd = std::nullopt) {
     if (path.empty()) {
       return std::nullopt;
@@ -151,7 +150,7 @@ namespace {
   };
 
   template <typename IsConnectorFn>
-  [[nodiscard]] WallpaperSetParsed parseWallpaperSetTokens(
+  WallpaperSetParsed parseWallpaperSetTokens(
       const std::vector<std::string>& tokens, IsConnectorFn&& isConnector, std::optional<std::string_view> callerCwd
   ) {
     if (tokens.size() == 1) {
@@ -362,12 +361,14 @@ TextureHandle Wallpaper::currentTexture() const {
 
 std::optional<WallpaperDrawParams> Wallpaper::backingSource(wl_output* output) const {
   for (const auto& inst : m_instances) {
-    if (inst->output != output || !inst->wallpaperNode)
+    if (inst->output != output || !inst->wallpaperNode) {
       continue;
+    }
     const auto* node = inst->wallpaperNode;
     const auto texture = inst->currentImage.texture();
-    if (inst->currentSourceKind == WallpaperSourceKind::Image && !texture.valid())
+    if (inst->currentSourceKind == WallpaperSourceKind::Image && !texture.valid()) {
       return std::nullopt;
+    }
     WallpaperDrawParams source;
     source.from = {
         inst->currentSourceKind, texture.id, inst->currentColor, static_cast<float>(texture.width),
@@ -402,6 +403,12 @@ std::string Wallpaper::currentPath() const {
     return m_config->getPaletteWallpaperPath();
   }
   return {};
+}
+
+bool Wallpaper::changeInProgress() const {
+  return std::ranges::any_of(m_instances, [](const auto& inst) {
+    return inst->transitioning || !inst->loadingImage.empty();
+  });
 }
 
 bool Wallpaper::ownsSurface(wl_surface* surface) const noexcept {
@@ -559,6 +566,8 @@ void Wallpaper::onOutputChange() {
 
 std::vector<WallpaperChange> Wallpaper::onStateChange() {
   kLog.info("state file changed, checking for updates");
+
+  m_syncedPickValid = false;
 
   std::vector<WallpaperChange> changes = std::exchange(m_pendingStartupChanges, {});
   for (auto& inst : m_instances) {
@@ -877,8 +886,9 @@ void Wallpaper::syncInstances() {
   std::erase_if(m_instances, [&](const auto& inst) {
     const auto* output = [&] -> const WaylandOutput* {
       for (const auto& out : outputs) {
-        if (out.name == inst->outputName)
+        if (out.name == inst->outputName) {
           return &out;
+        }
       }
       return nullptr;
     }();
@@ -1317,7 +1327,8 @@ void Wallpaper::createInstance(const WaylandOutput& output) {
 
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = "nythera-wallpaper",
-      .layer = LayerShellLayer::Background,
+      // KWin stacks background surfaces with Plasma desktops; bottom stays above them and below applications.
+      .layer = compositors::isKde() ? LayerShellLayer::Bottom : LayerShellLayer::Background,
       .anchor = LayerShellAnchor::Top | LayerShellAnchor::Bottom | LayerShellAnchor::Left | LayerShellAnchor::Right,
       .width = 0,
       .height = 0,
@@ -1357,6 +1368,8 @@ void Wallpaper::createInstance(const WaylandOutput& output) {
   instance->surface->setAnimationManager(&instance->animations);
 
   instance->surface->setUpdateCallback([this, inst] { updateRendererState(*inst); });
+
+  instance->surface->holdFirstFrameUntil([inst] { return inst->loadingImage.empty(); });
 
   if (!instance->surface->initialize(output.output)) {
     kLog.warn("failed to initialize surface for output {}", output.name);
@@ -1533,11 +1546,25 @@ void Wallpaper::startTransition(WallpaperInstance& instance) {
     aspectRatio = static_cast<float>(instance.surface->width()) / static_cast<float>(instance.surface->height());
   }
 
-  const auto& transitions = wpConfig.transitions;
-  const auto picked =
-      transitions[static_cast<std::size_t>(std::floor(randomFloat(0.0F, static_cast<float>(transitions.size()))))];
+  WallpaperTransition picked;
+  TransitionParams params;
+  if (wpConfig.syncTransitions && m_syncedPickValid) {
+    picked = m_syncedTransition;
+    params = m_syncedParams;
+    params.aspectRatio = aspectRatio;
+  } else {
+    const auto& transitions = wpConfig.transitions;
+    picked =
+        transitions[static_cast<std::size_t>(std::floor(randomFloat(0.0F, static_cast<float>(transitions.size()))))];
+    params = randomizeParams(picked, wpConfig.edgeSmoothness, aspectRatio);
+    if (wpConfig.syncTransitions) {
+      m_syncedTransition = picked;
+      m_syncedParams = params;
+      m_syncedPickValid = true;
+    }
+  }
   instance.activeTransition = picked;
-  instance.transitionParams = randomizeParams(picked, wpConfig.edgeSmoothness, aspectRatio);
+  instance.transitionParams = params;
   startTransitionAnimation(instance, 0.0F, WallpaperTransitionDirection::Forward);
 }
 

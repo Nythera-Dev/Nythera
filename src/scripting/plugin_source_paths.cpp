@@ -22,6 +22,24 @@ namespace scripting::plugin_paths {
     }
   } // namespace
 
+  std::string pluginSourcesDir() {
+    const auto base = stateRoot();
+    return base.empty() ? std::string{} : (base / "sources").string();
+  }
+
+  std::string pluginMaterializedDir() {
+    const auto base = stateRoot();
+    return base.empty() ? std::string{} : (base / "materialized").string();
+  }
+
+  std::string pluginDataDir(const std::string& pluginId) {
+    const auto base = stateRoot();
+    if (base.empty() || pluginId.empty()) {
+      return {};
+    }
+    return (base / "data" / pluginId).string();
+  }
+
   std::filesystem::path localSourceRoot() {
     const std::string data = FileUtils::applicationDataDir(FileUtils::Application::Shell);
     if (data.empty()) {
@@ -39,11 +57,11 @@ namespace scripting::plugin_paths {
     if (!isValidPluginSourceName(source.name)) {
       return {};
     }
-    const auto base = stateRoot();
+    const std::string base = pluginSourcesDir();
     if (base.empty()) {
       return {};
     }
-    return base / "sources" / source.name;
+    return std::filesystem::path(base) / source.name;
   }
 
   std::filesystem::path gitRepoRoot(const PluginSourceConfig& source) {
@@ -55,11 +73,11 @@ namespace scripting::plugin_paths {
     if (!isValidPluginSourceName(source.name)) {
       return {};
     }
-    const auto base = stateRoot();
+    const std::string base = pluginMaterializedDir();
     if (base.empty()) {
       return {};
     }
-    return base / "materialized" / source.name;
+    return std::filesystem::path(base) / source.name;
   }
 
   std::filesystem::path registryRoot(const PluginSourceConfig& source) {

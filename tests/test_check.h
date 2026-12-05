@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cmath>
 #include <cstdlib>
 #include <exception>
+#include <optional>
 #include <print>
 #include <source_location>
 #include <utility>
@@ -20,6 +22,27 @@ namespace nythera::test {
         stderr, "{}:{}: check failed: {}", location.file_name(), static_cast<unsigned>(location.line()), expression
     );
     throw CheckFailure{};
+  }
+
+  template <typename Actual, typename Expected, typename Tolerance>
+  void checkNear(
+      const Actual& actual, const Expected& expected, const Tolerance& tolerance, const char* expression,
+      std::source_location location = std::source_location::current()
+  ) {
+    if (!(std::abs(actual - expected) <= tolerance)) {
+      failCheck(expression, location);
+    }
+  }
+
+  template <typename Actual, typename Expected, typename Tolerance>
+  void checkNear(
+      const std::optional<Actual>& actual, const Expected& expected, const Tolerance& tolerance, const char* expression,
+      std::source_location location = std::source_location::current()
+  ) {
+    if (!actual) {
+      failCheck(expression, location);
+    }
+    checkNear(*actual, expected, tolerance, expression, location);
   }
 
   template <typename Fn> int runTest(Fn&& fn) noexcept {
@@ -45,3 +68,6 @@ namespace nythera::test {
       ::nythera::test::failCheck(#__VA_ARGS__);                                                                        \
     }                                                                                                                  \
   } while (false)
+
+#define TEST_NEAR(actual, expected, tolerance)                                                                         \
+  ::nythera::test::checkNear((actual), (expected), (tolerance), #actual " near " #expected)

@@ -316,6 +316,94 @@ int main() {
       assert(at(299, v) > 0 && at(301, v) < 0);
     }
   }
+  // Screen Wrap anchors the native panel and its shared contour to the output.
+  // Unwrapped panels still need to subtract the usable area's cross reservation.
+  static_assert(attached_panel::crossAxisLayerMargin(240, -1, 40) == 240);
+  static_assert(attached_panel::crossAxisLayerMargin(120, -1, 50) == 120);
+  static_assert(attached_panel::crossAxisLayerMargin(240, 0, 40) == 200);
+  static_assert(attached_panel::crossAxisLayerMargin(120, 0, 50) == 70);
+
+  {
+    ScreenFrameContour frame;
+    frame.width = frame.height = 1000.0F;
+    frame.rail = 10.0F;
+    ScreenFrameBand shoulder;
+    shoulder.depth = 50.0F;
+    shoulder.radius = 12.0F;
+    shoulder.join = 16.0F;
+    shoulder.softChamfer = true;
+    const ScreenFrameSpan compact{220.0F, 380.0F};
+    shoulder.spans[1] = compact;
+    frame.bands.push_back(shoulder);
+    const auto closed = frame;
+    const ScreenFrameSpan wide{160, 490};
+    const ScreenFrameSpan narrow{255, 345};
+    for (const auto target : {wide, narrow, wide}) {
+      const bool isWide = target == wide;
+      const float panelDepth = isWide ? 350.0F : 75.0F;
+      const float openDepth = shoulder.depth + panelDepth;
+      const float extent = target.end - target.begin;
+      const auto atTime = [&](float time) {
+        return attached_panel::islandRevealBounds(
+            compact, target, panelDepth, applyEasing(attached_panel::islandDepthEasing, time)
+        );
+      };
+      assert(atTime(0.0F).span == compact && atTime(0.0F).depth == 0.0F);
+      const auto leadIn = atTime(0.1F);
+      assert(leadIn.span != compact && leadIn.span != target);
+      assert(leadIn.depth > 0.0F);
+      assert(std::abs((leadIn.span.end - compact.end) / (target.end - compact.end)) > 3.0F * leadIn.depth / panelDepth);
+      const auto settled = atTime(0.25F);
+      assert(settled.span == target && settled.depth > leadIn.depth && settled.depth < panelDepth / 4.0F);
+      for (float time : {0.25F, 0.5F, 0.75F, 1.0F}) {
+        const auto opening = atTime(time);
+        const float closingDepth = 1.0F - applyEasing(attached_panel::islandDepthEasing, 1.0F - time);
+        const auto closing = attached_panel::islandRevealBounds(compact, target, panelDepth, closingDepth);
+        assert(opening.span == target && closing.span == opening.span);
+        assert(std::abs(opening.depth - closing.depth) < 0.001F);
+      }
+
+      for (float progress : {0.0F, 0.001F, 0.5F, 1.0F, 0.5F, 0.001F, 0.0F}) {
+        const auto reveal = attached_panel::islandRevealBounds(compact, target, panelDepth, progress);
+        frame = closed;
+        screen_wrap::appendChamferedTool(
+            frame, shoulder, reveal.span, shoulder.depth + reveal.depth, compact, openDepth
+        );
+        for (const auto direction :
+             {AttachedRevealDirection::Down, AttachedRevealDirection::Up, AttachedRevealDirection::Right,
+              AttachedRevealDirection::Left}) {
+          const bool side = direction == AttachedRevealDirection::Right || direction == AttachedRevealDirection::Left;
+          const bool reverse = direction == AttachedRevealDirection::Up || direction == AttachedRevealDirection::Left;
+          const float origin = 120.0F, along = target.begin - origin, across = 50.0F;
+          const auto clip = attached_panel::islandBodyRevealClip(
+              direction, side ? across : along, side ? along : across, side ? panelDepth : extent,
+              side ? extent : panelDepth, origin, reveal
+          );
+          assert((side ? clip.y : clip.x) + origin == reveal.span.begin);
+          assert((side ? clip.height : clip.width) == reveal.span.end - reveal.span.begin);
+          assert((side ? clip.width : clip.height) == reveal.depth);
+          assert((side ? clip.x : clip.y) == across + (reverse ? panelDepth - reveal.depth : 0.0F));
+        }
+        if (progress == 0.0F) {
+          assert(frame == closed);
+          continue;
+        }
+        assert(frame.bands.size() == 2 && frame.bands.front() == shoulder);
+        const auto& body = frame.bands.back();
+        assert(body.spans[1] == reveal.span);
+        assert(body.depth == shoulder.depth + reveal.depth);
+        if (progress == 0.001F) {
+          assert(std::abs(shoulder.depth - body.outer - reveal.depth) < 0.001F);
+          assert(screenFrameDistance(frame, 450.0F, 35.0F) == screenFrameDistance(closed, 450.0F, 35.0F));
+        }
+        if (progress == 1.0F) {
+          assert(body.outer == 0.0F && body.radius == shoulder.radius);
+          assert((screenFrameDistance(frame, 450.0F, 100.0F) < 0.0F) == isWide);
+        }
+      }
+    }
+  }
+
   // The staged native-panel trial keeps the whole surface width clipped in both
   // directions; ordinary island reveals retain their compact-to-panel width change.
   assert(attached_panel::mainAxisRevealClipExtent(760, 120, 700, 0.0F, true) == 760);
@@ -323,8 +411,8 @@ int main() {
   assert(attached_panel::mainAxisRevealClipExtent(760, 120, 700, 1.0F, true) == 760);
   assert(attached_panel::mainAxisRevealClipExtent(760, 120, 700, 0.5F, false) == 410);
 
-  // A full-width native panel slides only into the body region. During island
-  // widening (slide=0) no controls can leak into the neck, in any orientation.
+  // A full-width native panel slides only into the body region. At zero reveal
+  // no controls can leak into the neck, in any orientation.
   for (auto direction : {AttachedRevealDirection::Down, AttachedRevealDirection::Up,
                          AttachedRevealDirection::Right, AttachedRevealDirection::Left}) {
     const bool side = direction == AttachedRevealDirection::Right || direction == AttachedRevealDirection::Left;

@@ -25,7 +25,7 @@ def run(binary):
         root = Path(directory)
         api = int(subprocess.check_output([str(Path(binary).resolve()), "--api"]))
         names = ["CasePlugin", "Hidden", "Lost", "Conflict", "Limited", "Unavailable", "Proxy", "Uninstalled", "Deprecated", "Delisted"]
-        state_root = root / "state/nythera"
+        state_root = root / "state/nythera/shell"
         config_dir = root / "config/nythera"
         config_dir.mkdir(parents=True)
         (config_dir / "config.toml").write_text("[shell]\ntelemetry_enabled = false\nsetup_wizard_enabled = false\n")

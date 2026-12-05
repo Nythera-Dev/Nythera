@@ -7,6 +7,9 @@ const nythera::bar::WidgetDefinition<ActiveWindowWidget::Options>& activeWindowW
   static const nythera::bar::WidgetDefinition<Options> definition{
       .type = "active_window",
       .fields = {
+          field<&Options::colorizeIcons>({
+              .key = "colorize_icons",
+          }),
           field<&Options::minWidth>({
               .key = "min_length",
               .minValue = 0.0,
@@ -81,6 +84,12 @@ const nythera::bar::WidgetDefinition<ActiveWindowWidget::Options>& activeWindowW
           }),
           field<&Options::showEmptyLabel>({
               .key = "show_empty_label",
+          }),
+          field<&Options::emptyLabel>({
+              .key = "empty_label",
+              .presentation = settings::WidgetSettingPresentation{
+                  .visibleWhen = settings::WidgetSettingVisibility{"show_empty_label", {"true"}},
+              },
           }),
       },
   };

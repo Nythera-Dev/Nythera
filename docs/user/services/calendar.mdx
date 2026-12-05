@@ -94,7 +94,7 @@ Each account's row in **Settings → Calendar → Accounts** shows its status: t
 
 ## Reminders
 
-Nythera can notify you before an event starts. Reminders are read from the calendar itself (`VALARM` triggers on CalDAV, ICS, and local vdir events, and reminder overrides or calendar defaults on Google), with a configurable fallback for events that carry none.
+Nythera can notify you before an event starts. Reminders are read from the calendar itself (`VALARM` triggers on CalDAV, ICS, and local vdir events, and reminder overrides or calendar defaults on Google), with a configurable fallback for events that carry none. Declined invitations remain visible in the calendar and do not trigger reminders.
 
 ```toml
 [calendar.reminders]

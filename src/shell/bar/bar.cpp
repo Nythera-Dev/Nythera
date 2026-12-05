@@ -1,5 +1,4 @@
 #include "shell/bar/bar.h"
-#include "render/scene/screen_frame_node.h"
 
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
@@ -14,6 +13,8 @@
 #include "notification/notification_manager.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
+#include "render/scene/screen_frame_node.h"
+#include "render/text/system_font.h"
 #include "shell/bar/bar_corner_shape.h"
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/bar/widget.h"
@@ -23,11 +24,13 @@
 #include "shell/bar/widgets/tray_widget.h"
 #include "shell/bar/wrap_layout.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/smart_auto_hide.h"
 #include "shell/surface/shadow.h"
-#include "ui/tooltip/tooltip_manager.h"
+#include "shell/wayland/layer_shell.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/tooltip/tooltip_manager.h"
 #include "util/string_utils.h"
 #include "wayland/wayland_connection.h"
 
@@ -78,8 +81,9 @@ namespace {
       for (const auto& definition : bars) {
         auto candidate = applyFrame(ConfigService::resolveForOutput(definition, output));
         candidate.wrapWidth = std::min(candidate.wrapWidth, std::max(1, candidate.thickness / 2));
-        if (candidate.name == bar.name)
+        if (candidate.name == bar.name) {
           selected = participants.size();
+        }
         participants.push_back(std::move(candidate));
       }
       const auto layout = screen_wrap::tracks(participants, selected);
@@ -92,7 +96,9 @@ namespace {
     return resolved;
   }
   ScreenFrameStyle frameForInstance(const BarInstance& instance) {
-    if (instance.screenWrap) return instance.screenWrap->style();
+    if (instance.screenWrap) {
+      return instance.screenWrap->style();
+    }
     ScreenFrameStyle style;
     const auto& c = instance.barConfig;
     style.contour.width = static_cast<float>(instance.outputLogicalWidth);
@@ -108,13 +114,16 @@ namespace {
     band.outer = static_cast<float>(c.marginEdge);
     band.depth = band.outer + static_cast<float>(c.thickness);
     band.radius = static_cast<float>(c.radius);
-    band.fill = style.fill; band.border = style.border; band.borderWidth = style.borderWidth;
+    band.fill = style.fill;
+    band.border = style.border;
+    band.borderWidth = style.borderWidth;
     band.spans = instance.islandSpans;
     if (const auto& attached = instance.attachedPanelGeometry;
         attached && attached->islandIndex >= 0 && attached->islandDepth > static_cast<float>(c.thickness) + 0.001F) {
-      appendScreenFrameTool(style.contour, band,
-          {attached->islandToolSpan[0], attached->islandToolSpan[1]},
-          band.outer + attached->islandDepth, attached->islandIndex);
+      appendScreenFrameTool(
+          style.contour, band, {attached->islandToolSpan[0], attached->islandToolSpan[1]},
+          band.outer + attached->islandDepth, attached->islandIndex
+      );
       style.backdrop = attached->backdrop;
       style.hazeProfile = attached->hazeProfile;
       style.hazeBounds = attached->islandSurface;
@@ -129,7 +138,7 @@ namespace {
   constexpr std::int32_t kAutoHideTriggerPx = 3;
   constexpr float kAutoHideSlideExtraPx = 4.0F;
 
-  [[nodiscard]] std::string activeWorkspaceId(const std::vector<Workspace>& workspaces) {
+  std::string activeWorkspaceId(const std::vector<Workspace>& workspaces) {
     for (const auto& workspace : workspaces) {
       if (workspace.active) {
         if (!workspace.id.empty()) {
@@ -144,69 +153,15 @@ namespace {
     return {};
   }
 
-  [[nodiscard]] bool barConfigUsesSlideSurface(const BarConfig& cfg) noexcept { return cfg.isAutoHideEnabled(); }
+  bool barConfigUsesSlideSurface(const BarConfig& cfg) noexcept { return cfg.isAutoHideEnabled(); }
 
-  [[nodiscard]] bool barSupportsSlideBehavior(const BarConfig& cfg) noexcept { return cfg.isAutoHideEnabled(); }
+  bool barSupportsSlideBehavior(const BarConfig& cfg) noexcept { return cfg.isAutoHideEnabled(); }
 
-  [[nodiscard]] bool barPointerHideAllowed(const BarInstance& instance) noexcept {
+  bool barPointerHideAllowed(const BarInstance& instance) noexcept {
     if (instance.barConfig.smartAutoHide) {
       return !instance.smartAutoHidePinnedVisible;
     }
     return instance.barConfig.autoHide;
-  }
-
-  [[nodiscard]] bool workspaceKeyMatchesAssignment(std::string_view assignmentKey, const Workspace& workspace) {
-    if (assignmentKey.empty()) {
-      return false;
-    }
-    if (!workspace.id.empty() && assignmentKey == workspace.id) {
-      return true;
-    }
-    if (!workspace.name.empty() && assignmentKey == workspace.name) {
-      return true;
-    }
-    if (workspace.index > 0 && assignmentKey == std::to_string(workspace.index)) {
-      return true;
-    }
-    return false;
-  }
-
-  [[nodiscard]] bool activeWorkspaceHasWindows(const CompositorPlatform& platform, wl_output* output) {
-    const auto workspaces = platform.workspaces(output);
-    const Workspace* active = nullptr;
-    for (const auto& workspace : workspaces) {
-      if (workspace.active) {
-        active = &workspace;
-        break;
-      }
-    }
-    if (active == nullptr) {
-      return false;
-    }
-
-    const auto assignments = platform.workspaceWindowAssignments(output);
-    for (const auto& assignment : assignments) {
-      if (assignment.minimizeState.has_value() && assignment.minimizeState->minimized) {
-        continue;
-      }
-      if (workspaceKeyMatchesAssignment(assignment.workspaceKey, *active)) {
-        return true;
-      }
-    }
-    if (!assignments.empty()) {
-      return false;
-    }
-    if (platform.hasUnminimizedToplevels(output) == false) {
-      return false;
-    }
-    return active->occupied;
-  }
-
-  [[nodiscard]] bool smartAutoHideWantsPinnedVisible(const CompositorPlatform& platform, wl_output* output) {
-    if (platform.hasOverviewState() && platform.isOverviewOpen()) {
-      return true;
-    }
-    return !activeWorkspaceHasWindows(platform, output);
   }
 
   [[nodiscard]] int barAutoHideEdgeGutter(const BarConfig& cfg) noexcept {
@@ -216,8 +171,7 @@ namespace {
     return cfg.marginEdge;
   }
 
-  [[nodiscard]] std::vector<InputRect>
-  barAutoHideSurfaceInputRegion(const BarConfig& cfg, int surfW, int surfH, bool fullSurface) {
+  std::vector<InputRect> barAutoHideSurfaceInputRegion(const BarConfig& cfg, int surfW, int surfH, bool fullSurface) {
     if (surfW <= 0 || surfH <= 0) {
       return {};
     }
@@ -542,7 +496,7 @@ namespace {
       if (member == nullptr || box == nullptr) {
         continue;
       }
-      // Skip hidden members — Flex leaves them at stale (0,0) geometry.
+      // Skip hidden members: Flex leaves them at stale (0,0) geometry.
       if (!member->visible() || !member->participatesInLayout()) {
         box->setSize(0.0F, 0.0F);
         continue;
@@ -572,13 +526,11 @@ namespace {
     float sliceStart = 0.0F;
     float sliceEnd = 0.0F;
 
-    [[nodiscard]] float mainStart(bool isVertical) const noexcept { return isVertical ? y : x; }
-    [[nodiscard]] float mainEnd(bool isVertical) const noexcept {
-      return mainStart(isVertical) + (isVertical ? height : width);
-    }
+    float mainStart(bool isVertical) const noexcept { return isVertical ? y : x; }
+    float mainEnd(bool isVertical) const noexcept { return mainStart(isVertical) + (isVertical ? height : width); }
   };
 
-  [[nodiscard]] std::vector<CapsuleMemberGeometry>
+  std::vector<CapsuleMemberGeometry>
   capsuleMemberSlices(const BarCapsuleRun& run, bool isVertical, float widgetHoverPadding) {
     std::vector<CapsuleMemberGeometry> members;
     if (run.shell == nullptr) {
@@ -738,13 +690,12 @@ namespace {
     std::int32_t exclusiveZone = 0;
   };
 
-  [[nodiscard]] BarSurfaceSpec
-  computeBarSurfaceSpec(const BarConfig& barConfig, const ShellConfig::ShadowConfig& shadowConfig) {
+  BarSurfaceSpec computeBarSurfaceSpec(const BarConfig& barConfig, const ShellConfig::ShadowConfig& shadowConfig) {
     const bool vertical = (barConfig.position == "left" || barConfig.position == "right");
     const bool isBottom = barConfig.position == "bottom";
     const bool isRight = barConfig.position == "right";
-    const std::int32_t mStart = barConfig.screenWrap ? barConfig.wrapStartInset : barConfig.marginEnds;
-    const std::int32_t mEnd = barConfig.screenWrap ? barConfig.wrapEndInset : barConfig.marginEnds;
+    const std::int32_t mStart = barConfig.screenWrap ? barConfig.wrapStartInset : barConfig.marginEnds.px();
+    const std::int32_t mEnd = barConfig.screenWrap ? barConfig.wrapEndInset : barConfig.marginEnds.px();
     const std::int32_t mEdge = barConfig.marginEdge;
     const auto sb = shell::surface_shadow::bleed(barConfig.shadow, shadowConfig);
     const int edgeGutter = barAutoHideEdgeGutter(barConfig);
@@ -767,7 +718,7 @@ namespace {
         if (edgeGutter > 0) {
           // Surface reaches the screen edge (no layer margin); the margin is folded
           // into the surface as a gutter on the edge side. Do not add the edge-side
-          // bleed here — it lives inside the gutter, not beyond it.
+          // bleed here; it lives inside the gutter, not beyond it.
           spec.surfaceHeight = static_cast<std::uint32_t>(sb.up + concaveBulge + barConfig.thickness + edgeGutter);
         } else {
           spec.marginBottom = edgeMargin;
@@ -809,7 +760,7 @@ namespace {
     return spec;
   }
 
-  [[nodiscard]] float barInnerSurfaceExtension(
+  float barInnerSurfaceExtension(
       const BarConfig& cfg, const ShellConfig::ShadowConfig& shadow, float surfaceWidth, float surfaceHeight
   ) {
     const auto base = computeBarSurfaceSpec(cfg, shadow);
@@ -822,7 +773,7 @@ namespace {
   // Returns true when two bar configs would produce an identical layer-shell
   // surface (same anchor, size, exclusive zone, namespace). When true, an
   // existing BarInstance can be retained on reload and only its widget tree
-  // rebuilt — avoiding the screen-shift caused by destroying and recreating
+  // rebuilt, avoiding the screen-shift caused by destroying and recreating
   // the exclusive zone.
   bool barConfigSurfaceFieldsEqual(
       const BarConfig& a, const BarConfig& b, const ShellConfig::ShadowConfig& previousShadow,
@@ -830,8 +781,9 @@ namespace {
   ) {
     const bool sameShadowSurface =
         (!a.shadow && !b.shadow) || shell::surface_shadow::sameSurfaceMetrics(previousShadow, nextShadow);
-    if ((a.surfaceMode == "dynamic" || b.surfaceMode == "dynamic") && a != b)
+    if ((a.surfaceMode == "dynamic" || b.surfaceMode == "dynamic") && a != b) {
       return false;
+    }
     return a.name == b.name
         && a.transparencyMode == b.transparencyMode
         && a.screenWrap == b.screenWrap
@@ -874,6 +826,18 @@ namespace {
         && a.monitorOverrides == b.monitorOverrides;
   }
 
+  // Auto rests on Top and is promoted to Overlay while an attached panel needs it.
+  [[nodiscard]] LayerShellLayer restingBarLayer(const BarConfig& config) {
+    return config.layer == "auto" ? LayerShellLayer::Top : layerShellLayerFromConfig(config.layer);
+  }
+
+  [[nodiscard]] LayerShellLayer effectiveBarLayer(const BarInstance& instance) {
+    if (instance.barConfig.layer == "auto" && (instance.attachedPanelOpen || instance.autoLayerDemotionPending)) {
+      return LayerShellLayer::Overlay;
+    }
+    return restingBarLayer(instance.barConfig);
+  }
+
   bool barSurfaceOrderRequiresRecreate(const std::vector<BarConfig>& previous, const std::vector<BarConfig>& next) {
     std::vector<std::string> preserved;
     preserved.reserve(previous.size());
@@ -900,8 +864,8 @@ namespace {
       float innerSurfaceExtension = 0.0F
   ) {
     const auto barThickness = static_cast<float>(cfg.thickness);
-    const auto marginStart = static_cast<float>(cfg.screenWrap ? cfg.wrapStartInset : cfg.marginEnds);
-    const auto marginEnd = static_cast<float>(cfg.screenWrap ? cfg.wrapEndInset : cfg.marginEnds);
+    const auto marginStart = static_cast<float>(cfg.screenWrap ? cfg.wrapStartInset : cfg.marginEnds.px());
+    const auto marginEnd = static_cast<float>(cfg.screenWrap ? cfg.wrapEndInset : cfg.marginEnds.px());
     const auto marginEdge = static_cast<float>(cfg.marginEdge);
     const bool isBottom = cfg.position == "bottom";
     const bool isRight = cfg.position == "right";
@@ -966,8 +930,7 @@ namespace {
     };
   }
 
-  [[nodiscard]] InputRect
-  barContentInputRegion(const BarConfig& cfg, const ShellConfig::ShadowConfig& shadow, int surfW, int surfH) {
+  InputRect barContentInputRegion(const BarConfig& cfg, const ShellConfig::ShadowConfig& shadow, int surfW, int surfH) {
     const float innerSurfaceExtension =
         barInnerSurfaceExtension(cfg, shadow, static_cast<float>(surfW), static_cast<float>(surfH));
     const auto barVisual = computeBarVisualGeometry(
@@ -982,7 +945,7 @@ namespace {
   // Click-through dead zone: one rect per interactive widget, spanning the bar's thickness and padded
   // along the bar by the capsule padding that widens widget hit targets past their bounds. Spacers and
   // passive widgets are dead zone (see widgetAtPoint), so they pass through too.
-  [[nodiscard]] std::vector<InputRect> barWidgetsInputRegion(const BarInstance& instance, const InputRect& bar) {
+  std::vector<InputRect> barWidgetsInputRegion(const BarInstance& instance, const InputRect& bar) {
     const bool isVertical = (instance.barConfig.position == "left" || instance.barConfig.position == "right");
     const float pad = instance.barConfig.widgetCapsulePadding;
     std::vector<InputRect> rects;
@@ -1109,8 +1072,9 @@ namespace {
   std::vector<InputRect> islandRegions(const BarInstance& instance) {
     std::vector<InputRect> regions;
     for (const auto* bg : instance.islandBackgrounds) {
-      if (bg == nullptr || !bg->visible())
+      if (bg == nullptr || !bg->visible()) {
         continue;
+      }
       float x = 0, y = 0;
       Node::absolutePosition(bg, x, y);
       auto strips = Surface::tessellateRoundedRect(
@@ -1322,8 +1286,9 @@ namespace {
       // The section owns the surface in this mode; capsule groups retain layout and hover only.
       for (auto* runs : {&instance.startCapsuleRuns, &instance.centerCapsuleRuns, &instance.endCapsuleRuns}) {
         for (auto& run : *runs) {
-          if (run.bg != nullptr)
+          if (run.bg != nullptr) {
             run.bg->setVisible(false);
+          }
           run.hasPaintedCapsuleBackground = false;
         }
       }
@@ -1332,7 +1297,7 @@ namespace {
     // When bar touches screen edge, put the padding inside the sections, and extend the hit targets of
     // the first/last widgets to cover the area. So clicking on the screen edge still triggers the widget.
     const bool islands = instance.barConfig.surfaceMode == "islands";
-    const bool screenEdgeClick = !islands && instance.barConfig.marginEnds == 0 && padding > 0;
+    const bool screenEdgeClick = !islands && instance.barConfig.marginEnds.px() == 0 && padding > 0;
     const float paddingInsideSection = screenEdgeClick ? padding : 0.0F;
     const float contentMainStart = screenEdgeClick ? 0.0F : padding;
     const float contentMainEnd =
@@ -1389,10 +1354,11 @@ namespace {
 
     if (islands) {
       for (auto* section : {instance.startSection, instance.centerSection, instance.endSection}) {
-        if (isVertical)
+        if (isVertical) {
           section->setPadding(6.0F, 0.0F, 6.0F, 0.0F);
-        else
+        } else {
           section->setPadding(0.0F, 6.0F, 0.0F, 6.0F);
+        }
       }
     } else {
       instance.centerSection->setPadding(0.0F);
@@ -1436,17 +1402,20 @@ namespace {
           instance.centerExtent, targetMain, Style::animNormal * 1.5F, Easing::EaseInOutCubic,
           [inst = &instance](float value) {
             inst->centerExtent = value;
-            if (inst->surface != nullptr)
+            if (inst->surface != nullptr) {
               inst->surface->requestLayout();
+            }
           },
           {}, instance.centerSlot
       );
-      if (instance.surface != nullptr)
+      if (instance.surface != nullptr) {
         instance.surface->requestFrameTick();
+      }
     }
     const float centerNaturalMain =
         instance.barConfig.dynamicCenter ? std::min(centerBudget, instance.centerExtent) : centerContentMain;
 
+    // Sections sit on whole pixels; a fractional origin blurs every widget in the section.
     float centerSlotStart;
     float centerSlotMain;
     float centerSectionOffset; // offset of section origin within its slot along main axis
@@ -1458,16 +1427,19 @@ namespace {
       float desiredSectionStart = barMidline - anchorCenterInSection;
       // Clamp so the section stays within the content area.
       const float maxStart = contentMainEnd - centerNaturalMain;
-      desiredSectionStart = std::clamp(desiredSectionStart, contentMainStart, std::max(contentMainStart, maxStart));
+      desiredSectionStart = std::clamp(
+          std::round(desiredSectionStart), contentMainStart, std::max(contentMainStart, std::floor(maxStart))
+      );
       centerSlotStart = desiredSectionStart;
       centerSlotMain = std::min(centerNaturalMain, contentMainEnd - centerSlotStart);
       centerSectionOffset = 0.0F;
     } else {
       centerSlotMain = std::min(contentMainSpan, centerNaturalMain);
-      centerSlotStart = contentMainStart + std::max(0.0F, (contentMainSpan - centerSlotMain) * 0.5F);
-      centerSectionOffset = (centerSlotMain - centerContentMain) * 0.5F;
+      centerSlotStart = contentMainStart + std::max(0.0F, std::round((contentMainSpan - centerSlotMain) * 0.5F));
+      centerSectionOffset = std::round((centerSlotMain - centerContentMain) * 0.5F);
     }
-    const float centerSlotEnd = centerSlotStart + centerSlotMain;
+    // Whole pixels for the end slot too: sections can be fractionally wide at bar scales like 1.05.
+    const float centerSlotEnd = std::ceil(centerSlotStart + centerSlotMain);
     float startSlotMain;
     float endSlotMain;
     if (!instance.centerWidgets.empty()) {
@@ -1483,14 +1455,14 @@ namespace {
 
       // Prioritize end section, because control center is likely to be there, and we don't
       // want it to be clipped by a super long start section, so the user loses access to settings.
-      endSlotMain = std::min(endNaturalMain, contentMainSpan);
+      endSlotMain = std::min(std::ceil(endNaturalMain), contentMainSpan);
       startSlotMain = std::min(startNaturalMain, contentMainSpan - endSlotMain);
       // With no center lane, expanding lanes split what the two leave free.
       const bool startExpands = laneExpands(instance.startSection);
       const bool endExpands = laneExpands(instance.endSection);
       if (startExpands || endExpands) {
         const float spare = std::max(0.0F, contentMainSpan - startSlotMain - endSlotMain);
-        const float share = startExpands && endExpands ? spare * 0.5F : spare;
+        const float share = startExpands && endExpands ? std::floor(spare * 0.5F) : spare;
         startSlotMain += startExpands ? share : 0.0F;
         endSlotMain += endExpands ? share : 0.0F;
       }
@@ -1503,22 +1475,29 @@ namespace {
     stretchLaneToSlot(instance.endSection, endSlotMain);
 
     if (isVertical) {
-      instance.startSection->setPosition((slotCross - instance.startSection->width()) * 0.5F, 0.0F);
-      instance.centerSection->setPosition((slotCross - instance.centerSection->width()) * 0.5F, centerSectionOffset);
+      instance.startSection->setPosition(std::round((slotCross - instance.startSection->width()) * 0.5F), 0.0F);
+      instance.centerSection->setPosition(
+          std::round((slotCross - instance.centerSection->width()) * 0.5F), centerSectionOffset
+      );
       instance.endSection->setPosition(
-          (slotCross - instance.endSection->width()) * 0.5F, endSlotMain - instance.endSection->height()
+          std::round((slotCross - instance.endSection->width()) * 0.5F),
+          std::floor(endSlotMain - instance.endSection->height())
       );
     } else {
-      instance.startSection->setPosition(0.0F, (slotCross - instance.startSection->height()) * 0.5F);
-      instance.centerSection->setPosition(centerSectionOffset, (slotCross - instance.centerSection->height()) * 0.5F);
+      instance.startSection->setPosition(0.0F, std::round((slotCross - instance.startSection->height()) * 0.5F));
+      instance.centerSection->setPosition(
+          centerSectionOffset, std::round((slotCross - instance.centerSection->height()) * 0.5F)
+      );
       instance.endSection->setPosition(
-          endSlotMain - instance.endSection->width(), (slotCross - instance.endSection->height()) * 0.5F
+          std::floor(endSlotMain - instance.endSection->width()),
+          std::round((slotCross - instance.endSection->height()) * 0.5F)
       );
     }
 
     for (auto* widgets : {&instance.startWidgets, &instance.centerWidgets, &instance.endWidgets}) {
-      for (auto& widget : *widgets)
+      for (auto& widget : *widgets) {
         widget->finishBarLayout();
+      }
     }
 
     std::array<ScreenFrameSpan, 3> frameSpans{};
@@ -1526,8 +1505,9 @@ namespace {
     const std::array<Flex*, 3> sections{instance.startSection, instance.centerSection, instance.endSection};
     for (std::size_t i = 0; i < slots.size(); ++i) {
       auto* bg = instance.islandBackgrounds[i];
-      if (bg == nullptr)
+      if (bg == nullptr) {
         continue;
+      }
       auto* slot = slots[i];
       auto* section = sections[i];
       const bool content = std::ranges::any_of(section->children(), [](const auto& child) {
@@ -1556,48 +1536,53 @@ namespace {
       Radii radii{radius, radius, radius, radius};
       if (instance.barConfig.screenWrap) {
         const auto& edge = instance.barConfig.position;
-        if (edge == "left")
+        if (edge == "left") {
           radii.tl = radii.bl = 0.0F;
-        else if (edge == "right")
+        } else if (edge == "right") {
           radii.tr = radii.br = 0.0F;
-        else if (edge == "bottom")
+        } else if (edge == "bottom") {
           radii.bl = radii.br = 0.0F;
-        else
+        } else {
           radii.tl = radii.tr = 0.0F;
+        }
       }
       bg->setRadii(radii);
       if (bg->visible()) {
         const auto inset = static_cast<float>(
-            instance.barConfig.screenWrap ? instance.barConfig.wrapStartInset : instance.barConfig.marginEnds
+            instance.barConfig.screenWrap ? instance.barConfig.wrapStartInset : instance.barConfig.marginEnds.px()
         );
         const float mainStart = inset + (isVertical ? slot->y() : slot->x()) + paintedBegin;
         frameSpans[i] = {mainStart, mainStart + paintedSize};
       }
     }
+    instance.compactIslandSpans = frameSpans;
     const auto& attached = instance.attachedPanelGeometry;
     const bool joining = attached && attached->islandIndex >= 0;
     if (joining) {
       const auto index = static_cast<std::size_t>(attached->islandIndex);
       const auto widgets = frameSpans[index];
-      frameSpans[index] = {std::min(widgets.begin, attached->islandSpan[0]),
-                           std::max(widgets.end, attached->islandSpan[1])};
+      frameSpans[index] = {
+          std::min(widgets.begin, attached->islandSpan[0]), std::max(widgets.end, attached->islandSpan[1])
+      };
     }
     instance.islandSpans = frameSpans;
     if (instance.screenWrap) {
-      instance.screenWrap->setIslands(frameSpans);
-      // Widening alone must not union a second bar-depth rectangle into the
-      // backdrop: smooth-union would push its bottom edge out into a bulge.
-      const bool hasToolBody = joining
-          && attached->islandDepth > static_cast<float>(instance.barConfig.thickness) + 0.001F;
-      instance.screenWrap->setAttachedTool(
-          hasToolBody ? std::optional<ScreenFrameSpan>{{attached->islandToolSpan[0], attached->islandToolSpan[1]}}
-                      : std::nullopt,
-          joining ? attached->islandDepth : 0,
-          joining ? static_cast<float>(instance.barConfig.thickness) + attached->islandSurface[isVertical ? 2 : 3] : 0,
-          joining && instance.barConfig.surfaceMode == "islands" ? attached->islandIndex : -1,
-          joining ? attached->backdrop : ScreenFrameBackdrop{}, hasToolBody ? attached->hazeProfile : std::string{},
-          hasToolBody ? attached->islandSurface : std::array<float, 4>{}
-      );
+      const bool chamferedIsland = instance.barConfig.wrapChamfer && islands;
+      instance.screenWrap->setIslands(chamferedIsland ? instance.compactIslandSpans : frameSpans);
+      if (!chamferedIsland) {
+        const bool hasTool =
+            joining && attached->islandDepth > static_cast<float>(instance.barConfig.thickness) + 0.001F;
+        instance.screenWrap->setAttachedTool(
+            hasTool ? std::optional<ScreenFrameSpan>{{attached->islandToolSpan[0], attached->islandToolSpan[1]}}
+                    : std::nullopt,
+            joining ? attached->islandDepth : 0,
+            joining ? static_cast<float>(instance.barConfig.thickness) + attached->islandSurface[isVertical ? 2 : 3]
+                    : 0,
+            joining && instance.barConfig.surfaceMode == "islands" ? attached->islandIndex : -1,
+            hasTool ? attached->backdrop : ScreenFrameBackdrop{}, hasTool ? attached->hazeProfile : std::string{},
+            hasTool ? attached->islandSurface : std::array<float, 4>{}
+        );
+      }
       // One shared backdrop owns both neck and tool; the native host paints controls only.
       instance.screenWrap->setForegroundHole({});
     } else {
@@ -1609,21 +1594,34 @@ namespace {
       }
       if (instance.attachedIslandFrame) {
         instance.attachedIslandFrame->setVisible(joining);
-        if (!joining)
+        if (!joining) {
           instance.surface->setHazeProfile({});
+        }
         if (joining) {
           auto style = frameForInstance(instance);
           const auto spec = computeBarSurfaceSpec(instance.barConfig, shadow);
           float clipX = 0, clipY = 0;
           Node::absolutePosition(instance.islandClip, clipX, clipY);
-          style.offsetX = static_cast<float>(instance.barConfig.position == "right"
-              ? instance.outputLogicalWidth - spec.marginRight - instance.surface->width() : spec.marginLeft) + clipX;
-          style.offsetY = static_cast<float>(instance.barConfig.position == "bottom"
-              ? instance.outputLogicalHeight - spec.marginBottom - instance.surface->height() : spec.marginTop) + clipY;
+          style.offsetX = static_cast<float>(
+                              instance.barConfig.position == "right"
+                                  ? instance.outputLogicalWidth - spec.marginRight - instance.surface->width()
+                                  : spec.marginLeft
+                          )
+              + clipX;
+          style.offsetY = static_cast<float>(
+                              instance.barConfig.position == "bottom"
+                                  ? instance.outputLogicalHeight - spec.marginBottom - instance.surface->height()
+                                  : spec.marginTop
+                          )
+              + clipY;
           instance.attachedIslandFrame->setSize(instance.islandClip->width(), instance.islandClip->height());
           instance.attachedIslandFrame->setStyle(style);
           instance.surface->setHazeProfile(style.hazeProfile);
-          for (auto* bg : instance.islandBackgrounds) if (bg) bg->setVisible(false);
+          for (auto* bg : instance.islandBackgrounds) {
+            if (bg) {
+              bg->setVisible(false);
+            }
+          }
         }
       }
     }
@@ -1863,8 +1861,11 @@ bool Bar::initialize(const BarServices& services) {
   m_config->addReloadCallback(
       [this] {
         const auto& cfg = m_config->config();
-        for (const auto& instance : m_instances)
-          if (instance->dynamicIsland) instance->dynamicIsland->refreshPrivacyFilters();
+        for (const auto& instance : m_instances) {
+          if (instance->dynamicIsland) {
+            instance->dynamicIsland->refreshPrivacyFilters();
+          }
+        }
         if (cfg.bars == m_lastBars
             && cfg.widgets == m_lastWidgets
             && cfg.shell.shadow == m_lastShadow
@@ -1970,7 +1971,7 @@ void Bar::reload() {
   // edges (e.g. top + left) compete for the shared corner the same way. Rebuilding
   // one bar's surface in place while recreating another would commit them out of
   // config order and reshuffle that geometry. So if any bar on an output needs a
-  // surface recreate, recreate every bar on that output — syncInstances rebuilds
+  // surface recreate, recreate every bar on that output; syncInstances rebuilds
   // them in config order. Scoped per output so other monitors are untouched.
   const auto needsSurfaceRecreate = [&](const BarInstance& inst) -> bool {
     auto it = newBarsByName.find(inst.barConfig.name);
@@ -1982,8 +1983,9 @@ void Bar::reload() {
     if (outIt == outputs.end()) {
       return true;
     }
-    if (inst.screenWrap && inst.barIndex != it->second.second)
+    if (inst.screenWrap && inst.barIndex != it->second.second) {
       return true;
+    }
     auto resolved =
         resolveBarForOutput(*it->second.first, *outIt, m_config->config().bars, m_config->config().shell.screenWrap);
     if (!resolved.enabled) {
@@ -2117,7 +2119,7 @@ void Bar::reevaluateSmartAutoHide() {
       continue;
     }
 
-    const bool wantsPinned = smartAutoHideWantsPinnedVisible(*m_platform, instance->output);
+    const bool wantsPinned = shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance->output);
     const bool pinnedChanged = wantsPinned != instance->smartAutoHidePinnedVisible;
     instance->smartAutoHidePinnedVisible = wantsPinned;
 
@@ -2210,7 +2212,9 @@ void Bar::applyPendingWorkspaceReveal() {
 
 void Bar::refresh() {
   for (auto& inst : m_instances) {
-    if (inst->screenWrap) inst->screenWrap->updateWallpaperUnderlap(*m_platform);
+    if (inst->screenWrap) {
+      inst->screenWrap->updateWallpaperUnderlap(*m_platform);
+    }
     if (inst->surface != nullptr) {
       inst->surface->requestUpdate();
       if (inst->animations.hasActive() || instanceNeedsFrameTick(*inst)) {
@@ -2265,7 +2269,7 @@ void Bar::rearmTooltipForHoveredWidget() {
   if (hovered == nullptr || m_hoveredInstance->surface == nullptr) {
     return;
   }
-  // Same path a real hover takes, so the usual show delay still applies — the
+  // Same path a real hover takes, so the usual show delay still applies: the
   // tooltip must not blink into existence the instant the panel disappears.
   TooltipManager::instance().onBarHoverChange(
       tooltipAreaForHover(*m_hoveredInstance, hovered), m_hoveredInstance->surface->layerSurface(),
@@ -2349,6 +2353,7 @@ void Bar::setInstanceIpcVisible(BarInstance& instance, bool visible) {
   if (instance.slideRoot == nullptr) {
     return;
   }
+  ++instance.autoLayerTransitionGeneration;
   instance.animations.cancelForOwner(instance.slideRoot);
   instance.slideRoot->setOpacity(1.0F);
   if (!visible) {
@@ -2370,6 +2375,7 @@ void Bar::setInstanceIpcVisible(BarInstance& instance, bool visible) {
         if (inst->surface != nullptr) {
           inst->surface->requestRedraw();
         }
+        finishAutoLayerTransition(*inst);
       },
       instance.slideRoot
   );
@@ -2404,10 +2410,9 @@ bool Bar::barContentVisuallyShown(const BarInstance& instance) const noexcept {
 }
 
 bool Bar::shouldReserveExclusiveZone(const BarInstance& instance) const noexcept {
-  if (instance.ipcLayoutReleased) {
-    return false;
-  }
-  return instance.barConfig.reserveSpace;
+  return barShouldReserveExclusiveZone(
+      instance.barConfig, instance.ipcLayoutReleased, barContentVisuallyShown(instance)
+  );
 }
 
 void Bar::syncBarExclusiveZone(BarInstance& instance) {
@@ -2430,16 +2435,19 @@ void Bar::syncBarSurfaceChrome(BarInstance& instance) {
     syncBarExclusiveZone(instance);
     const bool visible = !m_overlayDisplaySuppressed && instance.hideOpacity > 0;
     instance.dynamicIsland->setVisible(visible);
-    if (instance.screenWrap)
+    if (instance.screenWrap) {
       instance.screenWrap->setOpacity(visible ? 1.0F : 0.0F);
+    }
     return;
   }
   syncBarExclusiveZone(instance);
-  if (instance.screenWrap)
+  if (instance.screenWrap) {
     instance.screenWrap->setOpacity(m_overlayDisplaySuppressed ? 0.0F : instance.hideOpacity);
+  }
   applyBarCompositorBlur(instance);
-  if (instance.barConfig.surfaceMode == "islands")
+  if (instance.barConfig.surfaceMode == "islands") {
     syncBarAutoHideInputRegion(instance);
+  }
 }
 
 std::optional<LayerPopupParentContext> Bar::popupParentContextForSurface(wl_surface* surface) const noexcept {
@@ -2457,6 +2465,7 @@ std::optional<LayerPopupParentContext> Bar::popupParentContextForSurface(wl_surf
 
   return LayerPopupParentContext{
       .surface = instance->surface->wlSurface(),
+      .attach = LayerShell::popupAttach(layerSurface),
       .layerSurface = layerSurface,
       .output = instance->output,
       .width = width,
@@ -2595,12 +2604,59 @@ LayerShellLayer Bar::highestLayerForOutput(wl_output* output) const noexcept {
     if (instance->output != output || !instance->barConfig.enabled) {
       continue;
     }
-    const LayerShellLayer layer = layerShellLayerFromConfig(instance->barConfig.layer);
+    // Hot corners are only rebuilt on reload, so they follow the resting layer, not a transient promotion.
+    const LayerShellLayer layer = restingBarLayer(instance->barConfig);
     if (static_cast<std::uint32_t>(layer) > static_cast<std::uint32_t>(highest)) {
       highest = layer;
     }
   }
   return highest;
+}
+
+void Bar::setAttachedPanelOpen(wl_output* output, std::string_view barName, bool open) {
+  BarInstance* instance = instanceForBar(output, barName);
+  if (instance == nullptr || instance->surface == nullptr || instance->attachedPanelOpen == open) {
+    return;
+  }
+  instance->attachedPanelOpen = open;
+  instance->autoLayerDemotionPending = false;
+  ++instance->autoLayerTransitionGeneration;
+  if (instance->barConfig.layer == "auto") {
+    if (!open && barSupportsSlideBehavior(instance->barConfig) && instance->hideOpacity > 0.0F) {
+      const bool suppressAutoHide =
+          m_autoHideSuppressionCallback != nullptr && m_autoHideSuppressionCallback(*instance);
+      const bool shouldHide = barPointerHideAllowed(*instance)
+          && !instance->pointerInside
+          && instance->attachedPopupCount == 0
+          && !suppressAutoHide;
+      if (shouldHide || instance->hideOpacity < 1.0F) {
+        instance->autoLayerDemotionPending = true;
+        if (shouldHide) {
+          startHideFadeOut(*instance);
+        } else {
+          revealAutoHideBar(*instance);
+        }
+        return;
+      }
+    }
+    instance->surface->setLayer(effectiveBarLayer(*instance));
+    if (instance->screenWrap) {
+      instance->screenWrap->setLayer(effectiveBarLayer(*instance));
+    }
+  }
+}
+
+void Bar::finishAutoLayerTransition(BarInstance& instance) {
+  // A scheduled delayed hide means the bar has not reached its final state yet.
+  if (!instance.autoLayerDemotionPending || instance.surface == nullptr || instance.autoHideDelayTimer.active()) {
+    return;
+  }
+  syncBarSlideLayerTransform(instance);
+  syncBarAutoHideInputRegion(instance);
+  syncBarSurfaceChrome(instance);
+  instance.autoLayerSettledGeneration = instance.autoLayerTransitionGeneration;
+  instance.surface->requestRedraw();
+  instance.surface->requestFrameTick();
 }
 
 bool Bar::isAttachedPanelBarSettled(wl_output* output, std::string_view barName) const noexcept {
@@ -2628,13 +2684,36 @@ void Bar::setAttachedPanelGeometry(
   }
 
   instance->attachedPanelGeometry = geometry;
-  // Drop borrowed snapshot textures before the panel releases their GPU storage;
-  // the next deferred bar layout may not have run when close completes.
+  // Drop borrowed snapshot textures before the panel releases their GPU storage.
+  // In particular, a direct switch removes the outgoing body and contour together.
   if (!geometry) {
-    if (instance->screenWrap) instance->screenWrap->setAttachedTool(std::nullopt);
-    if (instance->attachedIslandFrame) instance->attachedIslandFrame->setVisible(false);
+    if (instance->screenWrap) {
+      if (instance->barConfig.surfaceMode == "islands") {
+        instance->screenWrap->setIslands(instance->compactIslandSpans);
+      }
+      instance->screenWrap->setAttachedTool(std::nullopt);
+    }
+    if (instance->attachedIslandFrame) {
+      instance->attachedIslandFrame->setVisible(false);
+    }
   }
-  if (instance->surface) instance->surface->requestLayout();
+  if (instance->screenWrap && instance->barConfig.wrapChamfer && instance->barConfig.surfaceMode == "islands") {
+    if (geometry && geometry->islandIndex >= 0) {
+      const auto& config = instance->barConfig;
+      const bool vertical = config.position == "left" || config.position == "right";
+      // Queue the wrap repaint with the panel reveal, without waiting for an
+      // unrelated layout frame on the bar's widget surface.
+      instance->screenWrap->setAttachedTool(
+          ScreenFrameSpan{geometry->islandToolSpan[0], geometry->islandToolSpan[1]}, geometry->islandDepth,
+          static_cast<float>(config.thickness) + geometry->islandSurface[vertical ? 2 : 3], geometry->islandIndex,
+          geometry->backdrop, geometry->hazeProfile, geometry->islandSurface
+      );
+    }
+    return;
+  }
+  if (instance->surface) {
+    instance->surface->requestLayout();
+  }
   if (instance->dynamicIsland) {
     instance->dynamicIsland->setNativePanelGeometry(geometry);
     return;
@@ -2863,7 +2942,7 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
 
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = "nythera-bar-" + barConfig.name,
-      .layer = layerShellLayerFromConfig(barConfig.layer),
+      .layer = restingBarLayer(barConfig),
       .anchor = anchor,
       .width = surfaceSpec.surfaceWidth,
       .height = surfaceSpec.surfaceHeight,
@@ -2876,17 +2955,19 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
       .prewarmBlur = barConfig.compositorBlur,
   };
 
-  if (barConfig.surfaceMode == "dynamic")
+  if (barConfig.surfaceMode == "dynamic") {
     surfaceConfig =
         DynamicIsland::surfaceConfig(barConfig, output.effectiveLogicalWidth(), output.effectiveLogicalHeight());
+  }
 
   if (barConfig.screenWrap) {
     ScreenWrap* sibling = nullptr;
-    for (const auto& other : m_instances)
+    for (const auto& other : m_instances) {
       if (other->output == output.output && other->screenWrap) {
         sibling = other->screenWrap.get();
         break;
       }
+    }
     instance->screenWrap = std::make_unique<ScreenWrap>(
         m_platform->wayland(), m_renderContext, output.output, barConfig, output.effectiveLogicalWidth(),
         output.effectiveLogicalHeight(), sibling, barIndex, m_wallpaper
@@ -2910,8 +2991,9 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
       UiPhaseScope phase(UiPhase::Layout);
       inst->dynamicIsland->prepare(inst->surface->renderTarget().renderer(), update);
     });
-    if (!instance->surface->initialize(output.output))
+    if (!instance->surface->initialize(output.output)) {
       return;
+    }
     instance->surface->setInputRegion({});
     syncBarExclusiveZone(*instance);
     m_surfaceMap[instance->surface->wlSurface()] = instance.get();
@@ -2924,10 +3006,31 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
   instance->surface->setPrepareFrameCallback([this, inst](bool needsUpdate, bool needsLayout) {
     prepareFrame(*inst, needsUpdate, needsLayout);
   });
-  instance->surface->setFrameTickCallback([inst](float deltaMs) {
+  instance->surface->setFrameTickCallback([this, inst](float deltaMs) {
     tickWidgets(inst->startWidgets, deltaMs);
     tickWidgets(inst->centerWidgets, deltaMs);
     tickWidgets(inst->endWidgets, deltaMs);
+    if (inst->autoLayerSettledGeneration != inst->autoLayerTransitionGeneration) {
+      return;
+    }
+    inst->autoLayerSettledGeneration.reset();
+    // Frame work is followed by rendering, then deferred calls on the next loop iteration.
+    DeferredCall::callLater([this, output = inst->output, barName = inst->barConfig.name,
+                             generation = inst->autoLayerTransitionGeneration] {
+      auto* currentInstance = instanceForBar(output, barName);
+      if (currentInstance == nullptr
+          || currentInstance->surface == nullptr
+          || !currentInstance->autoLayerDemotionPending
+          || currentInstance->attachedPanelOpen
+          || currentInstance->autoLayerTransitionGeneration != generation) {
+        return;
+      }
+      currentInstance->autoLayerDemotionPending = false;
+      currentInstance->surface->setLayer(effectiveBarLayer(*currentInstance));
+      if (currentInstance->screenWrap) {
+        currentInstance->screenWrap->setLayer(effectiveBarLayer(*currentInstance));
+      }
+    });
   });
 
   instance->surface->setAnimationManager(&instance->animations);
@@ -2940,20 +3043,6 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
 
   m_surfaceMap[instance->surface->wlSurface()] = instance.get();
   m_instances.push_back(std::move(instance));
-}
-
-void Bar::destroyInstance(std::uint32_t outputName) {
-  std::erase_if(m_instances, [outputName, this](const auto& inst) {
-    if (inst->outputName != outputName)
-      return false;
-    if (inst->surface != nullptr) {
-      m_surfaceMap.erase(inst->surface->wlSurface());
-    }
-    if (m_hoveredInstance == inst.get()) {
-      m_hoveredInstance = nullptr;
-    }
-    return true;
-  });
 }
 
 void Bar::populateWidgets(BarInstance& instance) {
@@ -2987,7 +3076,7 @@ void Bar::populateWidgets(BarInstance& instance) {
   const auto labelFontWeight = static_cast<FontWeight>(instance.barConfig.fontWeight);
   const std::string barFontFamily = (instance.barConfig.fontFamily && !instance.barConfig.fontFamily->empty())
       ? *instance.barConfig.fontFamily
-      : m_config->config().shell.fontFamily;
+      : text::resolveFontFamily(m_config->config().shell.fontFamily);
   // Creates one widget for `name`. When `groupSpec` is set the widget is a member of a capsule group and
   // takes the group's capsule style + foreground; otherwise it resolves its own per-widget/bar capsule.
   auto createWidget = [&](const std::string& name, const WidgetBarCapsuleSpec* groupSpec,
@@ -3076,6 +3165,8 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
 
   instance.widgetByRoot.clear();
   instance.hoverHighlightWidget = nullptr;
+  instance.peekWidget = nullptr;
+  instance.widgetPeekDelayTimer.stop();
   if (instance.hoverUnderlay != nullptr) {
     while (!instance.hoverUnderlay->children().empty()) {
       instance.hoverUnderlay->removeChild(instance.hoverUnderlay->children().back().get());
@@ -3374,8 +3465,8 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
       run.contentScale = widget->contentScale();
       run.hoverBoxes = std::move(hoverBoxes);
       run.accordion = accordion;
-      run.accordionDurationMs = cap.accordionDurationMs.value_or(static_cast<float>(Style::animNormal));
-      run.accordionDelayMs = cap.accordionDelayMs.value_or(0.0F);
+      run.accordionDurationMs = cap.accordionDurationMs.value_or(static_cast<float>(kBarRevealDurationMs));
+      run.accordionDelayMs = cap.accordionDelayMs.value_or(static_cast<float>(kBarRevealDelayMs));
       run.accordionClip = clipPtr;
       run.accordionDirection = cap.accordionDirection;
       run.accordionVisibleIndex = accordionStart ? memberOrder.size() - 1 : 0;
@@ -3512,6 +3603,57 @@ void Bar::updateAccordionExpansion(BarInstance& instance, InputArea* hoveredArea
   }
 }
 
+void Bar::beginWidgetPeekAnimation(BarInstance& instance, Widget& widget, bool expanded) {
+  widget.setPeekExpanded(expanded);
+  instance.animations.cancelForOwner(widget.peekAnimationOwner());
+  instance.animations.animate(
+      widget.peekProgress(), expanded ? 1.0F : 0.0F, static_cast<float>(kBarRevealDurationMs), Easing::EaseOutCubic,
+      [&widget, surface = instance.surface.get()](float progress) {
+        widget.setPeekProgress(progress);
+        if (surface != nullptr) {
+          surface->requestLayout();
+        }
+      },
+      {}, widget.peekAnimationOwner()
+  );
+  // animate() only queues; the first tick needs a frame requested here.
+  if (instance.surface != nullptr) {
+    instance.surface->requestLayout();
+  }
+}
+
+void Bar::updateWidgetPeek(BarInstance& instance, InputArea* hoveredArea) {
+  Widget* target = widgetFromHoveredArea(instance, hoveredArea);
+  if (target != nullptr && !target->peekEnabled()) {
+    target = nullptr;
+  }
+  if (target == instance.peekWidget) {
+    return;
+  }
+  instance.widgetPeekDelayTimer.stop();
+  // Collapse stays immediate; a pending reveal is void once the pointer moves on.
+  if (instance.peekWidget != nullptr && instance.peekWidget->peekExpanded()) {
+    beginWidgetPeekAnimation(instance, *instance.peekWidget, false);
+  }
+  instance.peekWidget = target;
+  if (target == nullptr) {
+    return;
+  }
+  if (target->peekDelayMs() <= 0.0F) {
+    beginWidgetPeekAnimation(instance, *target, true);
+    return;
+  }
+  instance.widgetPeekDelayTimer.start(
+      std::chrono::milliseconds(static_cast<int>(target->peekDelayMs())), [this, &instance] {
+        Widget* now = widgetFromHoveredArea(instance, instance.inputDispatcher.hoveredArea());
+        if (now == nullptr || now != instance.peekWidget || now->peekExpanded()) {
+          return;
+        }
+        beginWidgetPeekAnimation(instance, *now, true);
+      }
+  );
+}
+
 void Bar::rebuildInstanceContents(BarInstance& instance, const BarConfig& newConfig) {
   nythera::profiling::ScopedTimer t(kLog, std::format("bar: rebuild contents [{}]", newConfig.name));
 
@@ -3529,7 +3671,7 @@ void Bar::rebuildInstanceContents(BarInstance& instance, const BarConfig& newCon
 
   // Detach old widget root nodes from their sections and destroy the widgets.
   // Widgets release their root into the section on creation, so the section
-  // owns those nodes — clearing the section frees the scene tree.
+  // owns those nodes; clearing the section frees the scene tree.
   auto clearChildren = [](Node* node) {
     if (node == nullptr) {
       return;
@@ -3621,8 +3763,9 @@ void Bar::applyBackgroundPalette(BarInstance& instance) {
   auto style = instance.bg->style();
   const bool islands = instance.barConfig.surfaceMode == "islands";
   for (auto* bg : instance.islandBackgrounds) {
-    if (bg == nullptr)
+    if (bg == nullptr) {
       continue;
+    }
     bg->setFill(
         colorForRole(ColorRole::Surface, instance.barConfig.screenWrap ? 0.0F : instance.barConfig.backgroundOpacity)
     );
@@ -3694,11 +3837,13 @@ void Bar::revealAutoHideBar(BarInstance& instance) {
 
   instance.autoHideDelayTimer.stop();
   instance.ipcLayoutReleased = false;
+  ++instance.autoLayerTransitionGeneration;
   instance.animations.cancelForOwner(instance.slideRoot);
   const float current = instance.hideOpacity;
   wl_output* output = instance.output;
   const std::string barName = instance.barConfig.name;
-  const auto notifyAttachedPanel = [output, barName] {
+  const auto notifyAttachedPanel = [this, inst = &instance, output, barName] {
+    finishAutoLayerTransition(*inst);
     PanelManager::instance().onAttachedBarRevealSettled(output, barName);
   };
 
@@ -3750,8 +3895,12 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
   if (instance.surface == nullptr) {
     return;
   }
-  if (instance.barConfig.screenWrap || !instance.barConfig.compositorBlur || !barContentVisuallyShown(instance)) {
-    instance.surface->clearBlurRegion();
+  if (instance.barConfig.screenWrap || !instance.barConfig.compositorBlur) {
+    instance.surface->releaseBlurEffect();
+    return;
+  }
+  if (!barContentVisuallyShown(instance)) {
+    instance.surface->setBlurRegion({});
     return;
   }
 
@@ -3809,6 +3958,8 @@ void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
     return;
   }
   instance.autoHideDelayTimer.stop();
+  ++instance.autoLayerTransitionGeneration;
+  instance.animations.cancelForOwner(instance.slideRoot);
   const float current = instance.hideOpacity;
   instance.animations.animate(
       current, 0.0F, Style::animNormal, Easing::EaseInQuad,
@@ -3824,6 +3975,7 @@ void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
         syncBarAutoHideInputRegion(*inst);
         syncBarSurfaceChrome(*inst);
         inst->surface->requestRedraw();
+        finishAutoLayerTransition(*inst);
       },
       instance.slideRoot
   );
@@ -3875,7 +4027,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     // Bar background
     instance.bg = static_cast<Box*>(instance.slideRoot->addChild(ui::box()));
 
-    // Shadow — bar shape copy rendered with large SDF softness to simulate a blurred drop shadow.
+    // Shadow: bar shape copy rendered with large SDF softness to simulate a blurred drop shadow.
     if (shadowSize > 0.0F) {
       instance.shadow = static_cast<Box*>(instance.slideRoot->addChild(
           ui::box({
@@ -3956,11 +4108,13 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
           tooltipAreaForHover(*inst, next), inst->surface->layerSurface(), inst->output
       );
       updateWidgetHoverHighlight(*inst, next);
+      updateWidgetPeek(*inst, next);
       updateAccordionExpansion(*inst, next);
     });
 
     if (instance.barConfig.smartAutoHide && m_platform != nullptr) {
-      instance.smartAutoHidePinnedVisible = smartAutoHideWantsPinnedVisible(*m_platform, instance.output);
+      instance.smartAutoHidePinnedVisible =
+          shell::smart_auto_hide::smartWantsPinnedVisible(*m_platform, instance.output);
     }
     if (barConfigUsesSlideSurface(instance.barConfig)) {
       instance.slideRoot->setOpacity(1.0F);
@@ -4017,8 +4171,9 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
 
   instance.paletteConn = paletteChanged().connect([inst = &instance] {
     applyBackgroundPalette(*inst);
-    if (inst->screenWrap)
+    if (inst->screenWrap) {
       inst->screenWrap->refreshPalette();
+    }
     if (inst->surface != nullptr) {
       inst->surface->requestRedraw();
     }
@@ -4100,11 +4255,15 @@ void Bar::updateWidgets(BarInstance& instance) {
   updateSection(instance.centerWidgets);
   updateSection(instance.endWidgets);
   layoutBarSections(instance, renderer, barAreaW, barAreaH, padding, isVertical, m_config->config().shell.shadow);
+  if (instance.pointerInside) {
+    instance.inputDispatcher.syncPointerHover();
+  }
   if (instance.barConfig.deadZone.clickThrough || instance.barConfig.surfaceMode == "islands") {
     syncBarAutoHideInputRegion(instance);
   }
-  if (instance.barConfig.surfaceMode == "islands")
+  if (instance.barConfig.surfaceMode == "islands") {
     applyBarCompositorBlur(instance);
+  }
 }
 
 void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout) {
@@ -4148,12 +4307,18 @@ void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout
     }
     layoutBarSections(instance, renderer, barAreaW, barAreaH, padding, isVertical, m_config->config().shell.shadow);
   }
+  // Content that moved or resized under a resting pointer gets its enter/leave now, not on the
+  // next pointer motion.
+  if (instance.pointerInside) {
+    instance.inputDispatcher.syncPointerHover();
+  }
   // Click-through input follows the widgets, which move whenever a widget resizes.
   if (instance.barConfig.deadZone.clickThrough || instance.barConfig.surfaceMode == "islands") {
     syncBarAutoHideInputRegion(instance);
   }
-  if (instance.barConfig.surfaceMode == "islands")
+  if (instance.barConfig.surfaceMode == "islands") {
     applyBarCompositorBlur(instance);
+  }
 }
 
 bool Bar::onPointerEvent(const PointerEvent& event) {
@@ -4176,13 +4341,16 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     };
     return routeGroup(instance.startWidgets) || routeGroup(instance.centerWidgets) || routeGroup(instance.endWidgets);
   };
-  if (targetInstance == nullptr && event.type == PointerEvent::Type::Leave)
+  if (targetInstance == nullptr && event.type == PointerEvent::Type::Leave) {
     targetInstance = m_hoveredInstance;
+  }
   if (targetInstance != nullptr && targetInstance->dynamicIsland) {
-    if (event.type == PointerEvent::Type::Enter)
+    if (event.type == PointerEvent::Type::Enter) {
       m_hoveredInstance = targetInstance;
-    if (event.type == PointerEvent::Type::Leave)
+    }
+    if (event.type == PointerEvent::Type::Leave) {
       m_hoveredInstance = nullptr;
+    }
     return targetInstance->dynamicIsland->onPointerEvent(event);
   }
   if (targetInstance != nullptr) {
@@ -4258,6 +4426,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
       m_hoveredInstance->pointerInside = false;
       m_hoveredInstance->inputDispatcher.pointerLeave();
       updateAccordionExpansion(*m_hoveredInstance, nullptr);
+      updateWidgetPeek(*m_hoveredInstance, nullptr);
       const bool suppressAutoHide =
           (m_autoHideSuppressionCallback != nullptr) ? m_autoHideSuppressionCallback(*m_hoveredInstance) : false;
       if (barPointerHideAllowed(*m_hoveredInstance) && !suppressAutoHide) {
@@ -4268,8 +4437,9 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     break;
   }
   case PointerEvent::Type::Motion: {
-    if (m_hoveredInstance == nullptr)
+    if (m_hoveredInstance == nullptr) {
       break;
+    }
     BarInstance* const hovered = m_hoveredInstance;
     hovered->lastPointerSx = static_cast<float>(event.sx);
     hovered->lastPointerSy = static_cast<float>(event.sy);
@@ -4283,8 +4453,9 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     break;
   }
   case PointerEvent::Type::Button: {
-    if (m_hoveredInstance == nullptr)
+    if (m_hoveredInstance == nullptr) {
       break;
+    }
     m_hoveredInstance->lastPointerSx = static_cast<float>(event.sx);
     m_hoveredInstance->lastPointerSy = static_cast<float>(event.sy);
     const auto sx = static_cast<float>(event.sx);
@@ -4302,8 +4473,9 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     break;
   }
   case PointerEvent::Type::Axis: {
-    if (m_hoveredInstance == nullptr)
+    if (m_hoveredInstance == nullptr) {
       break;
+    }
     m_hoveredInstance->lastPointerSx = static_cast<float>(event.sx);
     m_hoveredInstance->lastPointerSy = static_cast<float>(event.sy);
     const auto sx = static_cast<float>(event.sx);
@@ -4472,7 +4644,7 @@ std::optional<std::string> Bar::collectBarIpcInstances(
 
 namespace {
 
-  [[nodiscard]] std::optional<std::string> parseBarVisibilityIpcArgs(
+  std::optional<std::string> parseBarVisibilityIpcArgs(
       std::string_view command, std::string_view args, std::optional<std::string>& barName,
       std::optional<std::string>& monitorSelector
   ) {
@@ -4640,6 +4812,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
 
     instance.ipcLayoutReleased = false;
     instance.autoHideDisablePending = false;
+    ++instance.autoLayerTransitionGeneration;
     instance.autoHideDelayTimer.stop();
     instance.animations.cancelForOwner(instance.slideRoot);
 
@@ -4681,6 +4854,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
             if (inst->surface != nullptr) {
               inst->surface->requestRedraw();
             }
+            finishAutoLayerTransition(*inst);
           },
           instance.slideRoot
       );
@@ -4700,6 +4874,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
     syncBarSlideLayerTransform(instance);
     syncBarAutoHideInputRegion(instance);
     syncBarSurfaceChrome(instance);
+    finishAutoLayerTransition(instance);
     if (instance.surface != nullptr) {
       instance.surface->requestRedraw();
     }
@@ -4714,12 +4889,12 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
 std::string Bar::setBarLayerIpc(std::string_view args) {
   const auto parts = nythera::ipc::splitWords(args);
   if (parts.empty() || parts.size() > 3) {
-    return "error: usage: bar-layer-set <top|overlay> [bar-name] [monitor-selector]\n";
+    return "error: usage: bar-layer-set <top|overlay|auto> [bar-name] [monitor-selector]\n";
   }
 
   const std::string& layer = parts[0];
-  if (layer != "top" && layer != "overlay") {
-    return "error: invalid layer (use top or overlay)\n";
+  if (layer != "top" && layer != "overlay" && layer != "auto") {
+    return "error: invalid layer (use top, overlay, or auto)\n";
   }
 
   std::optional<std::string> barName;
@@ -4736,15 +4911,20 @@ std::string Bar::setBarLayerIpc(std::string_view args) {
     return *collectError;
   }
 
-  const LayerShellLayer shellLayer = layerShellLayerFromConfig(layer);
   for (BarInstance* instance : targets) {
     if (instance == nullptr || instance->surface == nullptr) {
       continue;
     }
-    instance->surface->setLayer(shellLayer);
-    if (instance->screenWrap)
-      instance->screenWrap->setLayer(shellLayer);
     instance->barConfig.layer = layer;
+    if (layer != "auto") {
+      instance->autoLayerDemotionPending = false;
+      ++instance->autoLayerTransitionGeneration;
+    }
+    instance->surface->setLayer(effectiveBarLayer(*instance));
+    if (instance->screenWrap) {
+      instance->screenWrap->setLayer(effectiveBarLayer(*instance));
+    }
+    PanelManager::instance().onAttachedBarLayerChanged(instance->output, instance->barConfig.name, layer);
   }
 
   return "ok\n";
@@ -4803,14 +4983,18 @@ void Bar::registerIpc(IpcService& ipc) {
     std::istringstream input(args);
     std::string command, value, extra;
     input >> command >> value;
-    if (input >> extra)
+    if (input >> extra) {
       return "error: expected action and optional value\n";
-    for (const auto& instance : m_instances)
-      if (instance->dynamicIsland && instance->output == m_platform->preferredInteractiveOutput()
-          && instance->dynamicIsland->acceptsActivity(command))
+    }
+    for (const auto& instance : m_instances) {
+      if (instance->dynamicIsland
+          && instance->output == m_platform->preferredInteractiveOutput()
+          && instance->dynamicIsland->acceptsActivity(command)) {
         return instance->dynamicIsland->activityCommand(command, value)
             ? "ok\n"
             : "error: invalid action/value or event disabled\n";
+      }
+    }
     return "error: no Dynamic Island on focused output supports this action\n";
   });
   ipc.bind(nythera::cli::msg::barIslandToggle, [this](const std::string& args) {
@@ -4836,46 +5020,54 @@ void Bar::registerIpc(IpcService& ipc) {
 }
 
 bool Bar::routeDynamicFeedback(const OsdContent& content) {
-  if (!m_platform || m_overlayDisplaySuppressed)
+  if (!m_platform || m_overlayDisplaySuppressed) {
     return false;
+  }
   wl_output* output = m_platform->preferredInteractiveOutput();
   bool handled = false;
   for (const auto& instance : m_instances) {
-    if (instance->dynamicIsland && instance->output == output && !instance->ipcLayoutReleased)
+    if (instance->dynamicIsland && instance->output == output && !instance->ipcLayoutReleased) {
       handled = instance->dynamicIsland->feedback(content) || handled;
+    }
   }
   return handled;
 }
 
 std::string Bar::toggleDynamicIslandIpc(std::string_view args) {
   std::optional<std::string> barName, selector;
-  if (const auto error = parseBarVisibilityIpcArgs("bar-island-toggle", args, barName, selector))
+  if (const auto error = parseBarVisibilityIpcArgs("bar-island-toggle", args, barName, selector)) {
     return *error;
+  }
   std::vector<BarInstance*> targets;
-  if (const auto error = collectBarIpcInstances(barName, selector, targets))
+  if (const auto error = collectBarIpcInstances(barName, selector, targets)) {
     return *error;
+  }
   bool found = false;
-  for (auto* instance : targets)
+  for (auto* instance : targets) {
     if (instance->dynamicIsland) {
       instance->dynamicIsland->toggleExpanded();
       found = true;
     }
+  }
   return found ? "ok\n" : "error: selected bar is not in Dynamic Island mode\n";
 }
 
 bool Bar::routeDynamicNotification(const Notification& n, NotificationEvent event) {
-  if (!m_platform)
+  if (!m_platform) {
     return false;
+  }
   bool handled = false;
   for (const auto& instance : m_instances) {
-    if (!instance->dynamicIsland)
+    if (!instance->dynamicIsland) {
       continue;
+    }
     if (event == NotificationEvent::Closed
         || (!m_overlayDisplaySuppressed
             && !instance->ipcLayoutReleased
             && (event == NotificationEvent::Updated
-                || (!handled && instance->output == m_platform->preferredInteractiveOutput()))))
+                || (!handled && instance->output == m_platform->preferredInteractiveOutput())))) {
       handled = instance->dynamicIsland->notification(n, event) || handled;
+    }
   }
   return handled;
 }
@@ -4884,20 +5076,22 @@ void Bar::setIslandAlertCallback(std::function<void()> sound) {
   m_activities.alert = [this, sound = std::move(sound)](bool timerFired, bool alarmFired) {
     bool timerVisible = false, alarmVisible = false;
     for (const auto& instance : m_instances) {
-      if (!instance->dynamicIsland || instance->ipcLayoutReleased || m_overlayDisplaySuppressed)
+      if (!instance->dynamicIsland || instance->ipcLayoutReleased || m_overlayDisplaySuppressed) {
         continue;
+      }
       timerVisible |= instance->output == m_activities.timerTarget && instance->barConfig.dynamicTimers;
       alarmVisible |= instance->output == m_activities.alarmTarget && instance->barConfig.dynamicAlarms;
     }
     if (m_notifications) {
-      if (timerFired && !timerVisible)
-        m_notifications->addInternal(
-            "Nythera", "Timer finished", "Your countdown has finished", Urgency::Normal, 0
-        );
-      if (alarmFired && !alarmVisible)
+      if (timerFired && !timerVisible) {
+        m_notifications->addInternal("Nythera", "Timer finished", "Your countdown has finished", Urgency::Normal, 0);
+      }
+      if (alarmFired && !alarmVisible) {
         m_notifications->addInternal("Nythera", "Alarm", "Your scheduled alarm is due", Urgency::Normal, 0);
+      }
     }
-    if (sound)
+    if (sound) {
       sound();
+    }
   };
 }

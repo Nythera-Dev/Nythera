@@ -6,7 +6,9 @@
 #include "config/config_types.h"
 #include "core/build_info.h"
 #include "core/deferred_call.h"
+#include "core/log.h"
 #include "core/log_file.h"
+#include "core/scoped_timer.h"
 #include "dbus/accounts/accounts_service.h"
 #include "dbus/idle/screensaver_poll_source.h"
 #include "dbus/idle/screensaver_service.h"
@@ -49,6 +51,7 @@
 #include "shell/setup_wizard/setup_wizard_panel.h"
 #include "shell/tray/tray_drawer_panel.h"
 #include "shell/wallpaper/panel/wallpaper_panel.h"
+#include "shell/wayland/clipboard_globals.h"
 #include "shell/workspace_map/workspace_map_window.h"
 #include "system/brightness_poll_source.h"
 #include "system/brightness_service.h"
@@ -80,7 +83,7 @@ std::atomic<bool> Application::s_restartRequested{false};
 namespace {
   constexpr Logger kLog("app");
 
-  float elapsedSince(std::chrono::steady_clock::time_point start) {
+  float elapsedMs(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
   }
 
@@ -92,11 +95,11 @@ namespace {
     try {
       fn();
     } catch (...) {
-      kLog.warn("startup phase {} failed after {:.1F}ms", label, elapsedSince(start));
+      kLog.warn("startup phase {} failed after {:.1F}ms", label, elapsedMs(start));
       throw;
     }
 
-    const float ms = elapsedSince(start);
+    const float ms = elapsedMs(start);
     if (ms >= kSlowStartupPhaseWarnMs) {
       kLog.warn("startup phase {} took {:.1F}ms", label, ms);
     } else if (ms >= kSlowStartupPhaseDebugMs) {
@@ -160,9 +163,9 @@ Application::~Application() {
   m_scriptApi.setSystemMonitor(nullptr);
   TooltipManager::instance().shutdown();
   m_notificationManager.flushPersistedHistory();
-  m_wayland.setClipboardService(nullptr);
+  m_wayland.extension<ClipboardGlobals>().setClipboardService(nullptr);
   m_wayland.setTextInputService(nullptr);
-  m_wayland.setVirtualKeyboardService(nullptr);
+  m_wayland.extension<ClipboardGlobals>().setVirtualKeyboardService(nullptr);
   notify::setInstance(nullptr);
 }
 

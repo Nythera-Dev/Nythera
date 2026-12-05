@@ -1,7 +1,7 @@
+#include "app/config_monitor_ipc.h"
 #include "app/main_loop.h"
 #include "application.h"
 #include "application_internal.h"
-#include "app/config_monitor_ipc.h"
 #include "cli/schema_msg.h"
 #include "config/config_types.h"
 #include "core/log.h"
@@ -35,12 +35,12 @@
 #include "shell/session/session_ipc.h"
 #include "shell/session/session_panel.h"
 #include "shell/setup_wizard/setup_wizard_panel.h"
-#include "ui/tooltip/tooltip_manager.h"
 #include "shell/tray/tray_drawer_panel.h"
 #include "shell/wallpaper/panel/wallpaper_panel.h"
 #include "system/brightness_service.h"
 #include "system/easyeffects_service.h"
 #include "system/keyboard_backlight_service.h"
+#include "ui/tooltip/tooltip_manager.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
@@ -193,7 +193,7 @@ void Application::initIpc() {
       activeIds.push_back(notification.id);
     }
     for (const uint32_t id : activeIds) {
-      (void)m_notificationManager.close(id, CloseReason::Dismissed);
+      m_notificationManager.close(id, CloseReason::Dismissed);
     }
     if (m_panelManager.isOpenPanel("control-center")) {
       m_panelManager.refresh();
@@ -355,7 +355,7 @@ void Application::initIpc() {
       }
     }
 
-    (void)m_notificationManager.addInternal(
+    m_notificationManager.addInternal(
         std::move(appName), std::move(summary), std::move(body), urgency, timeoutMs, std::move(icon), std::nullopt,
         std::move(category), std::move(desktopEntry)
     );
@@ -380,7 +380,7 @@ void Application::initIpc() {
 
   m_ipcService.bind(
       nythera::cli::msg::clipboardText, // The response is the clipboard payload itself, so it carries no trailing
-                                         // newline.
+                                        // newline.
       [this](const std::string&) -> std::string { return m_clipboardService.clipboardText().value_or(""); },
       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
   );
@@ -473,7 +473,7 @@ void Application::initIpc() {
     // alerting the active workspace simply shows once the user leaves it and
     // auto-clears on return; on per-output compositors this also lets an
     // inactive duplicate alert even when the same workspace is active elsewhere.
-    (void)m_workspaceAlertService.add(workspace);
+    m_workspaceAlertService.add(workspace);
     m_bar.refresh();
     return "ok\n";
   });
@@ -486,7 +486,7 @@ void Application::initIpc() {
     if (!workspace.has_value()) {
       return "error: could not resolve workspace for window id '" + parts[0] + "'\n";
     }
-    (void)m_workspaceAlertService.add(*workspace);
+    m_workspaceAlertService.add(*workspace);
     m_bar.refresh();
     return "ok\n";
   });
@@ -495,7 +495,7 @@ void Application::initIpc() {
     if (workspace.empty()) {
       return "error: workspace-alert-clear requires <workspace>\n";
     }
-    (void)m_workspaceAlertService.clear(workspace);
+    m_workspaceAlertService.clear(workspace);
     m_bar.refresh();
     return "ok\n";
   });
@@ -753,13 +753,14 @@ void Application::initIpc() {
   m_screenshotService.registerIpc(m_ipcService, m_configService);
   m_windowSwitcher.registerIpc(m_ipcService);
   for (const nythera::cli::Command& command : nythera::cli::kMsgCmd.subcommands) {
-    if (!m_ipcService.hasHandler(command.name))
+    if (!m_ipcService.hasHandler(command.name)) {
       kLog.debug("IPC schema command '{}' has no registered handler", command.name);
+    }
   }
 }
 
-bool Application::runShellCommand(const std::string& command) {
-  if (!process::runAsync(command)) {
+bool Application::runShellCommand(const std::string& command, const std::vector<process::EnvOverride>& env) {
+  if (!process::runAsync(command, env)) {
     kLog.warn("command failed to launch: {}", command);
     return false;
   }
@@ -767,7 +768,8 @@ bool Application::runShellCommand(const std::string& command) {
 }
 
 bool Application::runShellCommandBlocking(const std::string& command) {
-  const auto result = process::runSync(command);
+  // Bounded so a hung hook can't block logout, reboot, or shutdown forever.
+  const auto result = process::runSync(command, process::RunOptions{.timeout = std::chrono::seconds(30)});
   if (!result) {
     kLog.warn("command failed: {} exit_code={} stderr={}", command, result.exitCode, result.err);
     return false;

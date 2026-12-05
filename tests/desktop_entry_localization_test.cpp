@@ -2,6 +2,7 @@
 #include "launcher/app_provider.h"
 #include "system/desktop_entry.h"
 #include "tests/test_check.h"
+#include "tests/test_isolation.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -37,7 +38,8 @@ int main(int argc, char* argv[]) {
   unsetenv("LC_MESSAGES");
   setenv("LANG", "zh_CN.UTF-8", 1);
 
-  const fs::path root = fs::temp_directory_path() / ("nythera-desktop-entry-locale-" + std::to_string(getpid()));
+  const nythera::test::ScopedTempDir fixture("nythera-desktop-entry-locale");
+  const fs::path& root = fixture.path();
   const fs::path applications = root / "data/applications";
   fs::create_directories(applications);
   {
@@ -74,6 +76,7 @@ int main(int argc, char* argv[]) {
   provider.initialize();
   const auto translatedSearch = provider.query("Диск");
   TEST_CHECK(findResult(translatedSearch, "Disk Locale Probe").id == (applications / "nythera-locale-probe.desktop"));
+  TEST_CHECK(findResult(translatedSearch, "Disk Locale Probe").appIcon);
 
   const std::uint64_t englishVersion = desktopEntriesVersion();
   setDesktopEntryLanguage("ru");
@@ -86,6 +89,5 @@ int main(int argc, char* argv[]) {
   setDesktopEntryLanguage("pt-BR");
   TEST_CHECK(findEntry("nythera-locale-probe").name == "Discos Locale Probe");
 
-  fs::remove_all(root);
   return 0;
 }

@@ -41,7 +41,8 @@
       "size-medium": "Orta",
       "size-small": "Küçük",
       "tool-text": "Metin (t)",
-      "undo": "Geri al (Ctrl+Z)"
+      "undo": "Geri al (Ctrl+Z)",
+      "gradient-theme": "Tema"
     },
     "screenshot": {
       "choose-display": "Ekran seçin",

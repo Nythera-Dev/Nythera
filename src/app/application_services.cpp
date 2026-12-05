@@ -2,6 +2,7 @@
 #include "application.h"
 #include "application_internal.h"
 #include "compositors/compositor_detect.h"
+#include "compositors/compositor_event_subscriptions.h"
 #include "compositors/umbriel/umbriel_audio_provider.h"
 #include "config/config_types.h"
 #include "core/deferred_call.h"
@@ -70,6 +71,7 @@
 #include "shell/tray/tray_drawer_panel.h"
 #include "shell/wallpaper/panel/wallpaper_panel.h"
 #include "shell/wallpaper/wallpaper_paths.h"
+#include "shell/wayland/clipboard_globals.h"
 #include "shell/workspace_map/workspace_map_window.h"
 #include "system/brightness_service.h"
 #include "system/distro_info.h"
@@ -100,6 +102,9 @@ namespace {
   constexpr std::string_view kSecretServiceBusName = "org.freedesktop.secrets";
   constexpr auto kSecretServiceObjectPath = "/org/freedesktop/secrets";
   constexpr auto kSecretServiceInterface = "org.freedesktop.Secret.Service";
+  constexpr auto kTemplateHoldPoll = std::chrono::milliseconds(100);
+  // Bounds the hold so a stream of redirected transitions cannot starve template application.
+  constexpr auto kTemplateHoldLimit = std::chrono::seconds(10);
 
   void signal_handler(int signum) {
     if (signum == SIGTERM || signum == SIGINT) {
@@ -139,6 +144,39 @@ void Application::scheduleNotificationShellRefresh() {
       m_panelManager.refresh();
     }
   });
+}
+
+void Application::holdTemplatesForWallpaperChange() {
+  if (!m_wallpaper.changeInProgress()) {
+    return;
+  }
+  m_templateApplyService.setHeld(true);
+  if (m_templateHoldTimer.active()) {
+    return; // the cap counts from the first change of the hold
+  }
+  const auto deadline = std::chrono::steady_clock::now() + kTemplateHoldLimit;
+  m_templateHoldTimer.startRepeating(kTemplateHoldPoll, [this, deadline] {
+    if (m_wallpaper.changeInProgress() && std::chrono::steady_clock::now() < deadline) {
+      return;
+    }
+    m_templateHoldTimer.stop();
+    m_templateApplyService.setHeld(false);
+  });
+}
+
+void Application::syncLockScreenDoNotDisturb() {
+  const bool shouldEnable = m_lockScreen.isActive() && m_configService.config().lockscreen.dnd;
+  if (shouldEnable) {
+    if (!m_notificationManager.doNotDisturb()) {
+      m_lockScreenAutoDnd = true;
+      m_notificationManager.setDoNotDisturb(true);
+    }
+    return;
+  }
+  if (m_lockScreenAutoDnd) {
+    m_lockScreenAutoDnd = false;
+    m_notificationManager.setDoNotDisturb(false);
+  }
 }
 
 void Application::syncNotificationDaemon() {
@@ -464,7 +502,7 @@ void Application::syncClipboardService() {
   // stays active regardless of config so basic copy/paste keeps working in
   // every text field. The toggle only controls history retention/persistence
   // and the history UI.
-  m_wayland.setClipboardService(&m_clipboardService);
+  m_wayland.extension<ClipboardGlobals>().setClipboardService(&m_clipboardService);
   Input::setTextClipboard(&m_clipboardService);
   m_clipboardService.setHistoryRetentionEnabled(enabled);
   // Taking the selection over when its owner exits belongs to that same live
@@ -820,7 +858,7 @@ void Application::initStyleThemeAndWayland() {
   m_sharedTextureCache.initialize(sharedGlPtr);
   m_asyncTextureCache.initialize(sharedGlPtr);
   m_wayland.setTextInputService(&m_textInputService);
-  m_wayland.setVirtualKeyboardService(&m_virtualKeyboardService);
+  m_wayland.extension<ClipboardGlobals>().setVirtualKeyboardService(&m_virtualKeyboardService);
 
   auto bindKeybind = [this](KeybindAction action) {
     return [this, action](std::uint32_t sym, std::uint32_t modifiers) {
@@ -856,10 +894,10 @@ void Application::reconcileOutputSurfaces() {
   m_bar.onOutputChange();
   m_dock.onOutputChange();
   m_desktopWidgetsController.onOutputChange();
+  m_lockScreen.onOutputChange();
   m_lockscreenWidgetsController.onOutputChange();
   m_screenCorners.onOutputChange();
   m_hotCorners.onOutputChange();
-  m_lockScreen.onOutputChange();
   m_idleGraceOverlay.onOutputChange();
   m_idleInhibitor.onOutputChange();
   m_overviewLauncherCapture.onOutputChange();
@@ -918,8 +956,9 @@ void Application::initWaylandCallbacks() {
   m_compositorPlatform.setToplevelChangeCallback([this] {
     // Window-close acknowledgements must reach an open map even when it is otherwise idle.
     m_panelManager.refreshPanel("workspace-map");
-    if (m_workspaceMapWindow)
+    if (m_workspaceMapWindow) {
       m_workspaceMapWindow->refresh();
+    }
     m_screenTimeService.onFocusChange();
     m_bar.scheduleSmartAutoHideReevaluation();
     m_dock.scheduleSmartAutoHideReevaluation();
@@ -958,8 +997,11 @@ void Application::initWaylandCallbacks() {
 void Application::initAuxServicesAndHooks() {
   auto shouldRefreshControlCenter = [this] { return m_panelManager.isOpenPanel("control-center"); };
 
-  m_hookManager.setCommandRunner([this](const std::string& command) { return runShellCommand(command); });
-  m_hookManager.setBlockingCommandRunner([this](const std::string& command) {
+  m_hookManager.setCommandRunner([this](const std::string& command, const std::vector<process::EnvOverride>& env) {
+    return runShellCommand(command, env);
+  });
+  // Blocking hooks (logout/reboot/shutdown) never carry env vars.
+  m_hookManager.setBlockingCommandRunner([this](const std::string& command, const std::vector<process::EnvOverride>&) {
     return runShellCommandBlocking(command);
   });
   m_hookManager.reload(m_configService.config().hooks);
@@ -1127,6 +1169,7 @@ void Application::initSystemBusServices() {
             m_lockScreen.resetGracePeriod();
             // Screen time must not accumulate across suspend even when lock-before-suspend is off.
             m_screenTimeService.setSuspendPaused(true);
+            m_pluginServiceHost.onSleepChanged(true);
             // The readiness hook releases the delay inhibit after the revealed lock frames are acknowledged.
             if (m_skipLockOnNextSleep) {
               // Nythera-initiated suspend: skip lock-before-sleep (plain Suspend or already locked).
@@ -1178,7 +1221,7 @@ void Application::initSystemBusServices() {
           m_releaseSleepDelayWhenLocked = false;
           m_screenTimeService.setSuspendPaused(false);
           if (m_configService.shouldLockBeforeSuspend() && m_logindService != nullptr) {
-            (void)m_logindService->acquireSleepDelayInhibit();
+            m_logindService->acquireSleepDelayInhibit();
           }
           kLog.info("system resumed; rechecking night light and auto theme schedules");
           // Drivers may discard glyph textures while suspended without reporting a
@@ -1194,6 +1237,7 @@ void Application::initSystemBusServices() {
             m_lockScreen.onSystemResumed();
           }
           m_weatherService.requestRefresh();
+          m_pluginServiceHost.onSleepChanged(false);
           m_gammaService.reevaluateSchedule();
           // Auto theme mode schedules with steady_clock timers, which do not advance while
           // suspended. Re-resolve so a day/night boundary crossed during sleep is applied.
@@ -1425,10 +1469,14 @@ void Application::initSystemBusServices() {
     if (m_bluetoothService != nullptr) {
       try {
         m_bluetoothAgent = std::make_unique<BluetoothAgent>(*m_systemBus);
-        m_bluetoothAgent->setRequestCallback([this,
-                                              shouldRefreshControlCenter](const BluetoothPairingRequest& /*request*/) {
-          if (shouldRefreshControlCenter()) {
+        m_bluetoothAgent->setRequestCallback([this](const BluetoothPairingRequest& /*request*/) {
+          // BlueZ cancels unanswered Agent1 requests after a few seconds, so the
+          // confirm/PIN UI must appear on its own instead of waiting for the user
+          // to already have the control center open on the bluetooth tab.
+          if (m_panelManager.isOpenPanel("control-center") && m_panelManager.isActivePanelContext("bluetooth")) {
             m_panelManager.refresh();
+          } else {
+            m_panelManager.togglePanel("control-center", PanelOpenRequest{.context = "bluetooth"});
           }
         });
       } catch (const std::exception& e) {
@@ -1466,10 +1514,12 @@ void Application::initBrightnessAndPipewire() {
 
   try {
     m_brightnessService = std::make_unique<BrightnessService>(
-        m_systemBus.get(), m_compositorPlatform, m_configService.config().brightness
+        m_systemBus.get(), m_compositorPlatform, m_configService.config().brightness, m_configService.config().location
     );
     m_brightnessService->setChangeCallback([this, shouldRefreshControlCenter] {
-      m_brightnessOsd.onBrightnessChanged(*m_brightnessService);
+      if (!m_brightnessService->lastChangeWasScheduled()) {
+        m_brightnessOsd.onBrightnessChanged(*m_brightnessService);
+      }
       m_bar.refresh();
       if (shouldRefreshControlCenter()) {
         m_panelManager.refresh();
@@ -1477,10 +1527,14 @@ void Application::initBrightnessAndPipewire() {
     });
     m_configService.addReloadCallback(
         [this, shouldRefreshControlCenter] {
-          if (m_brightnessService == nullptr || !m_configService.lastChange().brightness) {
+          if (m_brightnessService == nullptr) {
             return;
           }
-          m_brightnessService->reload(m_configService.config().brightness);
+          // Reload brightness service when brightness config or location config changes
+          if (!m_configService.lastChange().brightness && !m_configService.lastChange().location) {
+            return;
+          }
+          m_brightnessService->reload(m_configService.config().brightness, m_configService.config().location);
           m_bar.refresh();
           if (shouldRefreshControlCenter()) {
             m_panelManager.refresh();
@@ -1630,14 +1684,13 @@ void Application::initEarlySessionBusAndTray() {
   }
   m_trayService->setChangeCallback([this] {
     m_bar.refresh();
+    m_panelManager.refreshPanel("tray-drawer");
     m_trayMenu.onTrayChanged();
     m_keyboardLayoutOsd.onTrayChanged(
         *m_trayService, m_configService.config(), m_configService.config().osd.kinds.keyboardLayout
     );
   });
-  m_trayService->setMenuToggleCallback([this](const std::string& itemId, float contentScale) {
-    m_trayMenu.toggleForItem(itemId, contentScale);
-  });
+  m_trayService->setMenuToggleCallback([this](const std::string& itemId) { m_trayMenu.toggleForItem(itemId); });
   startTrayService();
 }
 
@@ -1762,10 +1815,16 @@ void Application::initSessionBusServices() {
       );
       m_gammaService.setResolvedCoordinates(location->latitude, location->longitude);
       m_themeService.setAutoCoordinates(location->latitude, location->longitude);
+      if (m_brightnessService != nullptr) {
+        m_brightnessService->setResolvedCoordinates(location->latitude, location->longitude);
+      }
     } else {
       m_weatherService.setLocation(std::nullopt, {}, {});
       m_gammaService.setResolvedCoordinates(std::nullopt, std::nullopt);
       m_themeService.setAutoCoordinates(std::nullopt, std::nullopt);
+      if (m_brightnessService != nullptr) {
+        m_brightnessService->setResolvedCoordinates(std::nullopt, std::nullopt);
+      }
     }
   };
   pushLocation();

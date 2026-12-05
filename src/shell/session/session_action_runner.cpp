@@ -3,10 +3,10 @@
 #include "compositors/compositor_detect.h"
 #include "compositors/compositor_platform.h"
 #include "core/log.h"
-#include "core/process/process.h"
 #include "i18n/i18n.h"
 #include "notification/notifications.h"
 #include "shell/lockscreen/lock_screen.h"
+#include "core/process/process.h"
 #include "util/string_utils.h"
 
 #include <chrono>
@@ -31,9 +31,7 @@ namespace {
     Detached,
   };
 
-  [[nodiscard]] const char* valueOrUnset(const char* value) {
-    return value != nullptr && value[0] != '\0' ? value : "<unset>";
-  }
+  const char* valueOrUnset(const char* value) { return value != nullptr && value[0] != '\0' ? value : "<unset>"; }
 
   void logActionContext(std::string_view action) {
     const compositors::CompositorKind compositor = compositors::detect();
@@ -43,7 +41,7 @@ namespace {
     );
   }
 
-  [[nodiscard]] std::string commandLabel(const std::vector<std::string>& args) {
+  std::string commandLabel(const std::vector<std::string>& args) {
     std::string label;
     for (const std::string& arg : args) {
       if (arg.empty()) {
@@ -70,7 +68,7 @@ namespace {
     }
   }
 
-  [[nodiscard]] const std::vector<std::vector<std::string>>& suspendCommandVariants() {
+  const std::vector<std::vector<std::string>>& suspendCommandVariants() {
     static const std::vector<std::vector<std::string>> variants = {
         {"systemctl", "suspend"},
         {"loginctl", "suspend"},
@@ -87,7 +85,7 @@ namespace {
     return variants;
   }
 
-  [[nodiscard]] const std::vector<std::vector<std::string>>& rebootCommandVariants() {
+  const std::vector<std::vector<std::string>>& rebootCommandVariants() {
     static const std::vector<std::vector<std::string>> variants = {
         {"systemctl", "reboot"}, {"loginctl", "reboot"}, {"reboot"},         {"/sbin/reboot"},
         {"/usr/sbin/reboot"},    {"pkexec", "reboot"},   {"run0", "reboot"}, {"sudo", "-n", "reboot"},
@@ -95,14 +93,14 @@ namespace {
     return variants;
   }
 
-  [[nodiscard]] const std::vector<std::vector<std::string>>& rebootUefiCommandVariants() {
+  const std::vector<std::vector<std::string>>& rebootUefiCommandVariants() {
     static const std::vector<std::vector<std::string>> variants = {
         {"systemctl", "reboot", "--firmware-setup"},
     };
     return variants;
   }
 
-  [[nodiscard]] const std::vector<std::vector<std::string>>& shutdownCommandVariants() {
+  const std::vector<std::vector<std::string>>& shutdownCommandVariants() {
     static const std::vector<std::vector<std::string>> variants = {
         {"systemctl", "poweroff"}, {"loginctl", "poweroff"}, {"poweroff"},         {"/sbin/poweroff"},
         {"/usr/sbin/poweroff"},    {"pkexec", "poweroff"},   {"run0", "poweroff"}, {"sudo", "-n", "poweroff"},
@@ -195,7 +193,7 @@ namespace {
   }
 
   // `systemctl reboot --firmware-setup` needs systemd and a UEFI boot.
-  [[nodiscard]] bool rebootUefiSupported() {
+  bool rebootUefiSupported() {
     std::error_code ec;
     return std::filesystem::is_directory("/sys/firmware/efi", ec) && process::commandExists("systemctl");
   }
@@ -362,37 +360,4 @@ bool SessionActionRunner::lockThenSuspendDetached() const {
   m_lockScreen.runAfterSessionLocked([this] { (void)requestSuspendDetached(); });
   m_lockScreen.prepareForSleep();
   return true;
-}
-
-bool SessionActionRunner::suspendBlocking() const {
-  logActionContext("suspend");
-  if (m_hooks.onBeforePlainSuspend) {
-    m_hooks.onBeforePlainSuspend();
-  }
-  std::scoped_lock lock(m_powerMutex);
-  const bool started = runPowerActionResolved(
-      "suspend", m_suspendCommandOverride, suspendCommandVariants(), m_cachedSuspendAutoStartIdx,
-      PowerLaunchMode::Blocking
-  );
-  if (!started && m_hooks.onPlainSuspendAborted) {
-    m_hooks.onPlainSuspendAborted();
-  }
-  return started;
-}
-
-bool SessionActionRunner::rebootBlocking() const {
-  logActionContext("reboot");
-  std::scoped_lock lock(m_powerMutex);
-  return runPowerActionResolved(
-      "reboot", m_rebootCommandOverride, rebootCommandVariants(), m_cachedRebootAutoStartIdx, PowerLaunchMode::Blocking
-  );
-}
-
-bool SessionActionRunner::shutdownBlocking() const {
-  logActionContext("shutdown");
-  std::scoped_lock lock(m_powerMutex);
-  return runPowerActionResolved(
-      "shutdown", m_shutdownCommandOverride, shutdownCommandVariants(), m_cachedShutdownAutoStartIdx,
-      PowerLaunchMode::Blocking
-  );
 }

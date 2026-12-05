@@ -32,7 +32,8 @@
       "confirm-region": "{copy} 複製 · {save} 儲存 · Enter 或 Space 預設值 · {cancel} 取消 · 拖曳重新選擇",
       "fullscreen": "全螢幕",
       "overlay-alloc-failed": "無法顯示截圖疊加層 ( GPU 記憶體不足? )",
-      "region": "選擇區域"
+      "region": "選擇區域",
+      "annotate-export-failed": "標注後圖像生成失敗"
     },
     "widgets": {
       "active-window": {
@@ -80,7 +81,8 @@
         "wan-ip": "WAN IP",
         "wifi": "Wi-Fi",
         "wired": "實體網路",
-        "yes": "是"
+        "yes": "是",
+        "cellular": "行動網路"
       },
       "privacy": {
         "camera": "攝影機",
@@ -129,9 +131,60 @@
           "sunset": "日落",
           "temperature": "溫度",
           "uv": "紫外線指數",
-          "wind": "風速"
+          "wind": "風速",
+          "feels-like": "體感約"
         }
       }
+    },
+    "annotate": {
+      "backdrop": "背景",
+      "backdrop-angle": "角度",
+      "backdrop-enabled": "背景",
+      "backdrop-gradient": "漸變",
+      "backdrop-padding": "內邊距",
+      "backdrop-radius": "圓角",
+      "backdrop-shadow": "陰影",
+      "backdrop-shadow-blur": "模糊",
+      "backdrop-shadow-offset-x": "X 軸偏移",
+      "backdrop-shadow-offset-y": "Y 軸偏移",
+      "backdrop-shadow-opacity": "不透明度",
+      "capture": "再次擷取",
+      "capture-new-region": "擷取新區域 （Ctrl + R）· 放棄編輯",
+      "capture-window": "",
+      "close": "退出編輯器",
+      "color-black": "黑色（8）",
+      "color-blue": "藍色（4）",
+      "color-green": "綠色（3）",
+      "color-orange": "橘色（5）",
+      "color-purple": "紫色（6）",
+      "color-red": "紅色（1）",
+      "color-white": "白色（7）",
+      "color-yellow": "黃色（2）",
+      "copy": "複製已編輯的截圖（Ctrl + c）",
+      "cursor": "在螢幕上顯示被擷取的滑鼠遊標（p）",
+      "cursor-capture-failed": "無法使用游標開關：合成器無法提供分離的游標圖像",
+      "cursor-live": "",
+      "cursor-not-captured": "無法使用游標開關：合成器不支援分開擷取游標",
+      "done": "套用截圖設定（Enter）",
+      "gradient-graphite": "石墨",
+      "gradient-mint": "薄荷",
+      "gradient-paper": "紙張",
+      "gradient-sky": "天空",
+      "gradient-sunset": "日落",
+      "gradient-theme": "主題",
+      "gradient-theme-accent": "主題風格",
+      "gradient-theme-soft": "主題柔和",
+      "gradient-theme-subtle": "主題低調",
+      "move-toolbar": "拖動工具欄",
+      "redo": "重做（Ctrl+Shift+Z）",
+      "save": "保存（Ctrl+S）",
+      "size-decrease": "調粗（[）",
+      "size-increase": "調細（[）",
+      "size-large": "大",
+      "size-medium": "中",
+      "size-small": "小",
+      "stroke": "顏色與粗細",
+      "tool-text": "文字 (t)"
     }
   },
   "clipboard": {
@@ -165,8 +218,11 @@
   },
   "common": {
     "states": {
-      "custom": "自訂"
-    }
+      "custom": "自訂",
+      "inherit": "繼承",
+      "inherit-value": "繼承"
+    },
+    "restore": "還原"
   },
   "control-center": {
     "audio": {
@@ -269,7 +325,19 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi 已關閉",
       "wifi-on": "Wi-Fi 已開啟",
-      "wired-connection": "實體網路連結"
+      "wired-connection": "實體網路連結",
+      "cellular": "行動網路",
+      "cellular-connected": "已連接",
+      "cellular-connecting": "正在連線",
+      "cellular-enabling": "正在開啟",
+      "cellular-failed": "連線失敗",
+      "cellular-locked": "SIM卡已鎖定",
+      "cellular-no-service": "沒有服務",
+      "cellular-registered": "已註冊",
+      "cellular-searching": "正在搜尋",
+      "enterprise-prompt-for": "登入",
+      "error-ca-not-absolute": "憑證路徑需使用絕對路徑, 自根目錄 (/) 起始",
+      "error-missing-password": "請輸入你的密碼"
     },
     "notifications": {
       "clear-all": "清除所有通知",
@@ -394,7 +462,8 @@
         "temp-min": "最低氣溫",
         "timezone": "時區",
         "uv-index": "紫外線指數",
-        "wind": "風速"
+        "wind": "風速",
+        "feels-like": "體感約"
       },
       "disabled": "請在 config.toml 中啟用 [weather]",
       "fetching": "正在擷取天氣資料...",
@@ -543,7 +612,9 @@
         "visualization-mode-wave": "波浪",
         "visualization-mode-wave-rings": "波浪 + 環狀",
         "wave-thickness": "波浪厚度",
-        "widget-section": "小工具"
+        "widget-section": "小工具",
+        "album-art-background": "專輯封面背景",
+        "album-art-blur": "專輯封面模糊"
       },
       "state": {
         "grid": "網格"
@@ -656,6 +727,14 @@
       },
       "window": {
         "title": "視窗"
+      },
+      "panel": {
+        "builtin": {
+          "clipboard": "剪貼簿",
+          "control-center": "控制中心",
+          "launcher": "啟動器",
+          "wallpaper": "桌布"
+        }
       }
     },
     "search-placeholder": "搜尋應用程式..."
@@ -725,7 +804,13 @@
       "screen-time-reset-success": "使用紀錄已清除。",
       "session-bus-unavailable": "會話總線不可用",
       "wallpaper-palette-export": "自訂調色盤",
-      "wallpaper-palette-export-success": "已保存“{name}”並將調色盤來源更改為自訂。"
+      "wallpaper-palette-export-success": "已保存“{name}”並將調色盤來源更改為自訂。",
+      "bluetooth": "藍牙",
+      "bluetooth-connect-failed-title": "無法連線到",
+      "bluetooth-connected-title": "已連接到",
+      "bluetooth-disconnected-title": "已自 {device} 中斷連接",
+      "calendar-credential-locked-body": "",
+      "calendar-google-connect-failed-title": "連線 Google 行事曆失敗"
     }
   },
   "osd": {
@@ -820,7 +905,8 @@
       "logout": "登出",
       "reboot": "重新啟動",
       "shutdown": "關機",
-      "suspend": "休眠"
+      "suspend": "休眠",
+      "reboot-uefi": "重新啟動至"
     },
     "errors": {
       "lock-body": "會話鎖定協議不可用",
@@ -1085,7 +1171,10 @@
         "weather": "天氣",
         "widget-list": "小工具列表",
         "widgets": "小工具",
-        "window-switcher": "視窗切換器"
+        "window-switcher": "視窗切換器",
+        "screenshot-annotation": "標注",
+        "screenshot-capture": "擷取",
+        "screenshot-output": "輸出"
       },
       "sections": {
         "accessibility": "輔助功能",
@@ -1111,7 +1200,8 @@
         "shell": "Shell",
         "system": "系統",
         "templates": "範本",
-        "wallpaper": "桌布"
+        "wallpaper": "桌布",
+        "screenshot": "截圖"
       }
     },
     "notifications": {
@@ -1128,6 +1218,48 @@
         },
         "flags-label": "當配對時"
       }
+    },
+    "schema": {
+      "services": {
+        "screenshot-sounds": {
+          "description": "擷取時播放提示音",
+          "label": "擷取提示音"
+        }
+      },
+      "shell": {
+        "screenshot-annotate": {
+          "description": "每次截圖後打開標注編輯器；點擊「完成」後按設定儲存，剪貼簿， 和管線設定",
+          "label": "輸出前標注"
+        },
+        "screenshot-show-cursor": {
+          "description": "在截圖內顯示滑鼠游標",
+          "label": "顯示游標"
+        }
+      }
+    }
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "同步：正在連接",
+      "downloading": "同步：下載事件",
+      "failed": "同步失敗：{reason}",
+      "failure": {
+        "access-denied": "伺服器拒絕存取資源",
+        "authentication": "伺服器拒絕使用者名稱或密碼",
+        "client-certificate": "找不到客戶端憑證或密鑰",
+        "configuration": "帳戶設定不完備",
+        "credentials": "該帳戶沒有儲存密碼，或無法讀取",
+        "credentials-locked": "憑證所存放的鑰匙圈已鎖定; 請在解鎖後重試",
+        "google-authorization": "Google 驗證不存在或者被撤銷了; 請重新連結帳號",
+        "invalid-response": "無法讀取伺服器回覆",
+        "network": "無法連接伺服器",
+        "no-calendars": "找不到任何記載事件的行事曆",
+        "not-found": "設定的帳號內找不到行事曆",
+        "server": "伺服器報告了一個錯誤",
+        "timeout": "伺服器花了太久時間回應"
+      },
+      "not-synced": "尚未同步",
+      "synced": "在 {when} 之前同步"
     }
   }
 }

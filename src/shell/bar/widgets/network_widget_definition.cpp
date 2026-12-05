@@ -1,5 +1,7 @@
 #include "shell/bar/widgets/network_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 namespace {
 
   settings::WidgetSettingVisibility vpnLabelVisibility() {
@@ -44,6 +46,9 @@ const nythera::bar::WidgetDefinition<NetworkWidget::Options>& networkWidgetDefin
           field<&Options::showLabel>({
               .key = "show_label",
           }),
+          nythera::bar::glyphPositionField<Options>(nythera::bar::whenAllTrue({"show_label"})),
+          nythera::bar::peekField<Options>(nythera::bar::whenAllTrue({"show_label"})),
+          nythera::bar::peekDelayField<Options>(nythera::bar::whenAllTrue({"show_label"})),
           field<&Options::showVpnLabel>({
               .key = "show_vpn_label",
               .presentation = settings::WidgetSettingPresentation{

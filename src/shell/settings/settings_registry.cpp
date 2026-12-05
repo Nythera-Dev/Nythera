@@ -31,12 +31,15 @@
 #include <cstdint>
 #include <cstdlib>
 #include <format>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
 
 namespace settings {
+  using i18n::tr;
   namespace {
 
     constexpr int kBarMarginMax = 4096;
@@ -152,6 +155,14 @@ namespace settings {
       };
     }
 
+    LengthSetting barMarginEndsSetting(const LengthSpec& value) {
+      return LengthSetting{
+          .value = value,
+          .maxPixels = kBarMarginMax,
+          .maxPercent = static_cast<int>(nythera::config::schema::kBarMarginEndsPercentRange.max.value()),
+      };
+    }
+
     StepperSetting barPanelOverlapStepper(std::int32_t value) {
       return StepperSetting{
           .value = static_cast<int>(value),
@@ -196,6 +207,16 @@ namespace settings {
         opts.push_back(SelectOption{std::string(value), i18n::tr(labelKey)});
       }
       return SelectSetting{std::move(opts), std::string(selected)};
+    }
+
+    SelectSetting positionSelect(std::string_view selected) {
+      return asSegmented(plainSelect(
+          {{"top", "settings.options.edge.top"},
+           {"bottom", "settings.options.edge.bottom"},
+           {"left", "settings.options.edge.left"},
+           {"right", "settings.options.edge.right"}},
+          selected
+      ));
     }
 
     [[nodiscard]] std::string_view barAutoHideMode(bool autoHide, bool smartAutoHide) {
@@ -338,7 +359,7 @@ namespace settings {
           .path = std::move(path),
           .control = std::move(control),
           .advanced = advanced,
-          .searchText = StringUtils::toLower(searchText),
+          .searchText = StringUtils::normalizeForSearch(searchText),
       };
     }
 
@@ -376,7 +397,7 @@ namespace settings {
     return names;
   }
 
-  std::string normalizedSettingQuery(std::string_view query) { return StringUtils::toLower(query); }
+  std::string normalizedSettingQuery(std::string_view query) { return StringUtils::normalizeForSearch(query); }
 
   bool matchesNormalizedSettingQuery(const SettingEntry& entry, std::string_view normalizedQuery) {
     if (normalizedQuery.empty()) {
@@ -466,16 +487,6 @@ namespace settings {
   ) {
     (void)selectedBar;
     (void)selectedMonitorOverride;
-    using i18n::tr;
-    const auto positionSelect = [](std::string_view selected) {
-      return asSegmented(plainSelect(
-          {{"top", "settings.options.edge.top"},
-           {"bottom", "settings.options.edge.bottom"},
-           {"left", "settings.options.edge.left"},
-           {"right", "settings.options.edge.right"}},
-          selected
-      ));
-    };
     std::vector<SettingEntry> entries;
 
     // Appearance
@@ -506,6 +517,12 @@ namespace settings {
           SettingsSection::Appearance, "theme", tr("settings.schema.appearance.wallpaper-generation-scheme.label"),
           tr("settings.schema.appearance.wallpaper-generation-scheme.description"), {"theme", "wallpaper_scheme"},
           wallpaperSchemeSelect(cfg.theme.wallpaperScheme), "wallpaper palette generator scheme material you m3 colors"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Appearance, "theme", tr("settings.schema.appearance.terminal-colors.label"),
+          tr("settings.schema.appearance.terminal-colors.description"), {"theme", "terminal_colors"},
+          asSegmented(enumSelect(kTerminalColorsOptions, cfg.theme.terminalColors)),
+          "terminal ansi colors red green semantic wallpaper"
       ));
     } else if (cfg.theme.source == PaletteSource::Community) {
       SettingControl communityPaletteControl =
@@ -624,6 +641,12 @@ namespace settings {
         SettingsSection::Appearance, "accessibility", tr("settings.schema.appearance.ui-scale.label"),
         tr("settings.schema.appearance.ui-scale.description"), {"accessibility", "ui_scale"},
         sliderFor(cfg.accessibility.uiScale, nythera::config::schema::kScaleRange, false), "size scale text panels"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Appearance, "accessibility", tr("settings.schema.appearance.font-scale.label"),
+        tr("settings.schema.appearance.font-scale.description"), {"accessibility", "font_scale"},
+        sliderFor(cfg.accessibility.fontScale, nythera::config::schema::kScaleRange, false),
+        "font text size larger smaller"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "accessibility", tr("settings.schema.accessibility.high-contrast.label"),
@@ -840,6 +863,11 @@ namespace settings {
         ToggleSetting{cfg.wallpaper.transitionOnStartup}, "startup animation"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Wallpaper, "transition", tr("settings.schema.wallpaper.sync-transitions.label"),
+        tr("settings.schema.wallpaper.sync-transitions.description"), {"wallpaper", "sync_transitions"},
+        ToggleSetting{cfg.wallpaper.syncTransitions}, "all monitors same effect"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Wallpaper, "automation", tr("settings.schema.wallpaper.automation.label"),
         tr("settings.schema.wallpaper.automation.description"), {"wallpaper", "automation", "enabled"},
         ToggleSetting{cfg.wallpaper.automation.enabled}, "rotate slideshow"
@@ -954,6 +982,22 @@ namespace settings {
           autoHideModeSelect(barAutoHideMode(dock.autoHide, dock.smartAutoHide), path("smart_auto_hide")),
           "autohide smart workspace"
       ));
+      {
+        auto e = makeEntry(
+            SettingsSection::Dock, "behavior", tr("settings.schema.dock.auto-hide-reveal-delay.label"),
+            tr("settings.schema.dock.auto-hide-reveal-delay.description"), path("auto_hide_reveal_delay_ms"),
+            StepperSetting{
+                .value = dock.autoHideRevealDelayMs,
+                .minValue = static_cast<int>(nythera::config::schema::kDockAutoHideRevealDelayMsRange.min.value()),
+                .maxValue = static_cast<int>(nythera::config::schema::kDockAutoHideRevealDelayMsRange.max.value()),
+                .step = static_cast<int>(nythera::config::schema::kDockAutoHideRevealDelayMsRange.step.value()),
+                .valueSuffix = "ms",
+            },
+            "autohide reveal delay dwell edge"
+        );
+        e.visibleWhen = [currentDock](const Config& c) { return currentDock(c).isAutoHideEnabled(); };
+        entries.push_back(std::move(e));
+      }
       entries.push_back(makeEntry(
           SettingsSection::Dock, "behavior", tr("settings.schema.shared.reserve-space.label"),
           tr("settings.schema.dock.reserve-space.description"), path("reserve_space"), ToggleSetting{dock.reserveSpace},
@@ -1121,6 +1165,21 @@ namespace settings {
         ));
       }
       entries.push_back(makeEntry(
+          SettingsSection::Dock, "effects", tr("settings.schema.dock.icon-shadow.label"),
+          tr("settings.schema.dock.icon-shadow.description"), path("icon_shadow"), ToggleSetting{dock.iconShadow},
+          "shadow icon"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Dock, "effects", tr("settings.schema.shared.colorize-icons.label"),
+          tr("settings.schema.shared.colorize-icons.description"), path("colorize_icons"),
+          ToggleSetting{dock.colorizeIcons}, "colorize tint application icons"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Dock, "effects", tr("settings.schema.dock.icon-saturation.label"),
+          tr("settings.schema.dock.icon-saturation.description"), path("icon_saturation"),
+          sliderFor(dock.iconSaturation, nythera::config::schema::kUnitRange, false), "grayscale desaturate color", true
+      ));
+      entries.push_back(makeEntry(
           SettingsSection::Dock, "effects", tr("settings.schema.shared.shadow.label"),
           tr("settings.schema.dock.shadow.description"), path("shadow"), ToggleSetting{dock.shadow}, "shadow"
       ));
@@ -1213,16 +1272,18 @@ namespace settings {
     entries.push_back(std::move(hazeMode));
 
     std::map<std::string, std::string> hazeProfiles;
-    for (const auto& descriptor : kHazeSurfaces)
+    for (const auto& descriptor : kHazeSurfaces) {
       hazeProfiles.emplace(descriptor.id, tr(descriptor.label));
+    }
     for (const auto& id : SurfaceHaze::instance().profiles()) {
       std::string label = id;
-      if (id.starts_with("nythera-plugin:"))
+      if (id.starts_with("nythera-plugin:")) {
         label = tr("settings.haze.plugin-layer") + " " + id.substr(15);
-      else if (id.starts_with("desktop-widget-"))
+      } else if (id.starts_with("desktop-widget-")) {
         label = tr("settings.haze.desktop-widget") + " " + id;
-      else if (id.contains('/'))
+      } else if (id.contains('/')) {
         label = tr("settings.haze.plugin-panel") + " " + id;
+      }
       hazeProfiles.try_emplace(id, std::move(label));
     }
     for (const auto& [id, enabled] : cfg.shell.panel.hazeSurfaces) {
@@ -1461,6 +1522,11 @@ namespace settings {
         SettingsSection::Launcher, "display", tr("settings.schema.panels.launcher-show-icons.label"),
         tr("settings.schema.panels.launcher-show-icons.description"), {"shell", "launcher", "show_icons"},
         ToggleSetting{cfg.shell.launcher.showIcons}, "launcher app icons hide"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Launcher, "display", tr("settings.schema.shared.colorize-icons.label"),
+        tr("settings.schema.shared.colorize-icons.description"), {"shell", "launcher", "colorize_icons"},
+        ToggleSetting{cfg.shell.launcher.colorizeIcons}, "colorize tint application icons"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Launcher, "display", tr("settings.schema.panels.launcher-app-origin-indicator.label"),
@@ -1910,6 +1976,11 @@ namespace settings {
         ToggleSetting{cfg.shell.polkitAgent}, "auth password"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Security, "authentication", tr("settings.schema.shared.colorize-icons.label"),
+        tr("settings.schema.shared.colorize-icons.description"), {"shell", "polkit_colorize_icons"},
+        ToggleSetting{cfg.shell.polkitColorizeIcons}, "authentication application icons colorize tint"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Security, "authentication", tr("settings.schema.shell.password-style.label"),
         tr("settings.schema.shell.password-style.description"), {"shell", "password_style"},
         asSegmented(enumSelect(kPasswordMaskStyles, cfg.shell.passwordMaskStyle)), "polkit lock mask"
@@ -2045,6 +2116,24 @@ namespace settings {
       e.visibleWhen = lockscreenOn;
       entries.push_back(std::move(e));
     }
+    {
+      auto e = makeEntry(
+          SettingsSection::LockScreen, "background", tr("settings.schema.lockscreen.tint-color.label"),
+          tr("settings.schema.lockscreen.tint-color.description"), {"lockscreen", "tint_color"},
+          colorSpecPicker(cfg.lockscreen.tintColor), "lock screen tint color theme accent"
+      );
+      e.visibleWhen = lockscreenOn;
+      entries.push_back(std::move(e));
+    }
+    {
+      auto e = makeEntry(
+          SettingsSection::LockScreen, "general", tr("settings.schema.lockscreen.dnd.label"),
+          tr("settings.schema.lockscreen.dnd.description"), {"lockscreen", "dnd"}, ToggleSetting{cfg.lockscreen.dnd},
+          "lock screen do not disturb dnd notifications"
+      );
+      e.visibleWhen = lockscreenOn;
+      entries.push_back(std::move(e));
+    }
     if (env.screencopySupported) {
       MultiSelectSetting transitions;
       transitions.options.reserve(std::size(kLockscreenTransitions));
@@ -2117,6 +2206,12 @@ namespace settings {
             .browseFileExtensions = DirectoryScanner::imageExtensionFilter(true)
         },
         "image picture"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Shell, "general", tr("settings.schema.shell.circular-avatar.label"),
+        tr("settings.schema.shell.circular-avatar.description"), {"shell", "circular_avatar"},
+        ToggleSetting{cfg.shell.circularAvatar},
+        "avatar profile picture launcher control center circle radius roundness"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Shell, "general", tr("settings.schema.shell.settings-window-translucent.label"),
@@ -2313,6 +2408,13 @@ namespace settings {
     ));
 
     entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-append-mode-suffix.label"),
+        tr("settings.schema.shell.screenshot-append-mode-suffix.description"),
+        {"shell", "screenshot", "append_mode_suffix"}, ToggleSetting{cfg.shell.screenshot.appendModeSuffix},
+        "screenshot capture filename suffix region annotated window desktop mode"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-annotation", tr("settings.schema.shell.screenshot-annotate.label"),
         tr("settings.schema.shell.screenshot-annotate.description"), {"shell", "screenshot", "annotate"},
         ToggleSetting{cfg.shell.screenshot.annotate}, "screenshot annotate annotation draw edit markup"
@@ -2448,6 +2550,11 @@ namespace settings {
         tr("settings.schema.shell.window-switcher-show-app-icon.description"),
         {"shell", "window_switcher", "show_app_icon"}, ToggleSetting{cfg.shell.windowSwitcher.showAppIcon},
         "window switcher alt tab application app icon"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Shell, "window-switcher", tr("settings.schema.shared.colorize-icons.label"),
+        tr("settings.schema.shared.colorize-icons.description"), {"shell", "window_switcher", "colorize_icons"},
+        ToggleSetting{cfg.shell.windowSwitcher.colorizeIcons}, "window switcher colorize tint application icons"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-show-all-outputs.label"),
@@ -2758,6 +2865,34 @@ namespace settings {
         "keybind shortcut hotkey delete remove clear"
     ));
 
+    entries.push_back(makeEntry(
+        SettingsSection::Keybinds, "keybinds", tr("settings.schema.keybinds.category-previous.label"),
+        tr("settings.schema.keybinds.category-previous.description"), {"keybinds", "category_previous"},
+        KeybindListSetting{
+            .items = effectiveKeybindItems(cfg.keybinds.categoryPrevious, KeybindAction::CategoryPrevious),
+            .maxItems = 4
+        },
+        "keybind shortcut hotkey cycle tab category previous"
+    ));
+
+    entries.push_back(makeEntry(
+        SettingsSection::Keybinds, "keybinds", tr("settings.schema.keybinds.category-next.label"),
+        tr("settings.schema.keybinds.category-next.description"), {"keybinds", "category_next"},
+        KeybindListSetting{
+            .items = effectiveKeybindItems(cfg.keybinds.categoryNext, KeybindAction::CategoryNext), .maxItems = 4
+        },
+        "keybind shortcut hotkey cycle tab category next"
+    ));
+
+    entries.push_back(makeEntry(
+        SettingsSection::Keybinds, "keybinds", tr("settings.schema.keybinds.select-all.label"),
+        tr("settings.schema.keybinds.select-all.description"), {"keybinds", "select_all"},
+        KeybindListSetting{
+            .items = effectiveKeybindItems(cfg.keybinds.selectAll, KeybindAction::SelectAll), .maxItems = 4
+        },
+        "keybind shortcut hotkey select all screenshot region desktop"
+    ));
+
     // Niri-specific integrations
     if (env.niriOverviewTypeToLaunchSupported || env.niriBackdropSupported) {
       if (env.niriOverviewTypeToLaunchSupported) {
@@ -2850,6 +2985,11 @@ namespace settings {
         ToggleSetting{cfg.shell.screenTimeEnabled}, "screen time usage tracking control center"
     ));
     const SettingVisibility monitorOn = [](const Config& c) { return c.system.monitor.enabled; };
+    entries.push_back(makeEntry(
+        SettingsSection::System, "screen-time", tr("settings.schema.shared.colorize-icons.label"),
+        tr("settings.schema.shared.colorize-icons.description"), {"shell", "screen_time_colorize_icons"},
+        ToggleSetting{cfg.shell.screenTimeColorizeIcons}, "screen time application icons colorize tint"
+    ));
     entries.push_back(makeEntry(
         SettingsSection::System, "monitor", tr("settings.schema.services.system-monitor.label"),
         tr("settings.schema.services.system-monitor.description"), {"system", "monitor", "enabled"},
@@ -3259,6 +3399,84 @@ namespace settings {
       e.visibleWhen = [](const Config& c) { return c.calendar.enabled && c.calendar.dedupeEvents; };
       entries.push_back(std::move(e));
     }
+    // Scheduled brightness is independent of night light, it follows the [location] schedule.
+    {
+      auto e = makeEntry(
+          SettingsSection::Location, "night-light", tr("settings.schema.services.scheduled-brightness.label"),
+          tr("settings.schema.services.scheduled-brightness.description"),
+          {"brightness", "enable_scheduled_brightness"}, ToggleSetting{cfg.brightness.enableScheduledBrightness},
+          "scheduled brightness schedule"
+      );
+      entries.push_back(std::move(e));
+    }
+    const SettingVisibility scheduledBrightOn = [](const Config& c) { return c.brightness.enableScheduledBrightness; };
+
+    // Scheduled brightness sliders
+    {
+      auto e = makeEntry(
+          SettingsSection::Location, "night-light", tr("settings.schema.services.scheduled-day-brightness.label"),
+          tr("settings.schema.services.scheduled-day-brightness.description"),
+          {"brightness", "scheduled_day_brightness"},
+          sliderFor(cfg.brightness.scheduledDayBrightness, nythera::config::schema::kUnitRange, false),
+          "day brightness scheduled"
+      );
+      e.visibleWhen = scheduledBrightOn;
+      entries.push_back(std::move(e));
+    }
+    {
+      auto e = makeEntry(
+          SettingsSection::Location, "night-light", tr("settings.schema.services.scheduled-night-brightness.label"),
+          tr("settings.schema.services.scheduled-night-brightness.description"),
+          {"brightness", "scheduled_night_brightness"},
+          sliderFor(cfg.brightness.scheduledNightBrightness, nythera::config::schema::kUnitRange, false),
+          "night brightness scheduled"
+      );
+      e.visibleWhen = scheduledBrightOn;
+      entries.push_back(std::move(e));
+    }
+
+    const SettingVisibility perMonitorScheduledVisible = [](const Config& c) {
+      return c.brightness.enableScheduledBrightness && !c.brightness.syncBrightnessOfAllMonitors;
+    };
+    for (const auto& outputOpt : env.availableOutputs) {
+      const std::string& connector = outputOpt.value;
+      if (connector.empty()) {
+        continue;
+      }
+      const BrightnessMonitorOverride* ovr = nullptr;
+      for (const auto& candidate : cfg.brightness.monitorOverrides) {
+        if (candidate.match == connector) {
+          ovr = &candidate;
+          break;
+        }
+      }
+      const float dayValue = ovr && ovr->scheduledDayBrightness.has_value() ? *ovr->scheduledDayBrightness
+                                                                            : cfg.brightness.scheduledDayBrightness;
+      const float nightValue = ovr && ovr->scheduledNightBrightness.has_value()
+          ? *ovr->scheduledNightBrightness
+          : cfg.brightness.scheduledNightBrightness;
+      {
+        auto e = makeEntry(
+            SettingsSection::Location, "monitors", connector,
+            tr("settings.schema.services.scheduled-day-brightness.label"),
+            {"brightness", "monitor", connector, "scheduled_day_brightness"},
+            sliderFor(dayValue, nythera::config::schema::kUnitRange, false), "day brightness scheduled monitor", true
+        );
+        e.visibleWhen = perMonitorScheduledVisible;
+        entries.push_back(std::move(e));
+      }
+      {
+        auto e = makeEntry(
+            SettingsSection::Location, "monitors", connector,
+            tr("settings.schema.services.scheduled-night-brightness.label"),
+            {"brightness", "monitor", connector, "scheduled_night_brightness"},
+            sliderFor(nightValue, nythera::config::schema::kUnitRange, false), "night brightness scheduled monitor",
+            true
+        );
+        e.visibleWhen = perMonitorScheduledVisible;
+        entries.push_back(std::move(e));
+      }
+    }
     // Week numbers are a grid decoration, so they stay available when event syncing is off.
     entries.push_back(makeEntry(
         SettingsSection::Calendar, "general", tr("settings.schema.services.calendar-week-numbers.label"),
@@ -3357,6 +3575,11 @@ namespace settings {
         SettingsSection::Services, "audio", tr("settings.schema.services.audio-overdrive.label"),
         tr("settings.schema.services.audio-overdrive.description"), {"audio", "enable_overdrive"},
         ToggleSetting{cfg.audio.enableOverdrive}, "volume"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Services, "audio", tr("settings.schema.shared.colorize-icons.label"),
+        tr("settings.schema.shared.colorize-icons.description"), {"audio", "colorize_icons"},
+        ToggleSetting{cfg.audio.colorizeIcons}, "audio mixer application icons colorize tint"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Services, "audio", tr("settings.schema.services.shell-sounds.label"),
@@ -3620,6 +3843,11 @@ namespace settings {
         ToggleSetting{cfg.notification.enableDaemon}, "dbus"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Notifications, "general", tr("settings.schema.shared.colorize-icons.label"),
+        tr("settings.schema.shared.colorize-icons.description"), {"notification", "colorize_icons"},
+        ToggleSetting{cfg.notification.colorizeIcons}, "notification application icons colorize tint"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Notifications, "general", tr("settings.schema.notifications.show-app-name.label"),
         tr("settings.schema.notifications.show-app-name.description"), {"notification", "show_app_name"},
         ToggleSetting{cfg.notification.showAppName}, "application identity header"
@@ -3656,6 +3884,22 @@ namespace settings {
             cfg.notification.position
         ),
         "toast popup placement anchor"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Notifications, "toasts", tr("settings.schema.notifications.newest-on-edge.label"),
+        tr("settings.schema.notifications.newest-on-edge.description"), {"notification", "newest_on_edge"},
+        ToggleSetting{cfg.notification.newestOnEdge}, "toast stack order newest oldest push direction"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Notifications, "history", tr("settings.schema.notifications.group-by-app.label"),
+        tr("settings.schema.notifications.group-by-app.description"), {"notification", "group_by_app"},
+        ToggleSetting{cfg.notification.groupByApp}, "notification history group-by-app"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Notifications, "general", tr("settings.schema.notifications.show-progress-bar.label"),
+        tr("settings.schema.notifications.show-progress-bar.description"), {"notification", "show_progress_bar"},
+        ToggleSetting{cfg.notification.showProgressBar},
+        "notification toast timeout progress bar countdown indicator critical accent"
     ));
     entries.push_back(makeEntry(
         SettingsSection::Notifications, "toasts", tr("settings.schema.notifications.scale.label"),
@@ -3820,6 +4064,19 @@ namespace settings {
           tr("settings.schema.bar.reserve-space.description"), path("reserve_space"), ToggleSetting{bar.reserveSpace},
           "exclusive zone"
       ));
+      const SettingVisibility reserveSpaceOn = [barName = bar.name](const Config& c) {
+        const BarConfig* b = findBar(c, barName);
+        return b != nullptr && b->reserveSpace;
+      };
+      {
+        auto e = makeEntry(
+            section, "general", tr("settings.schema.bar.auto-hide-reserve-space.label"),
+            tr("settings.schema.bar.auto-hide-reserve-space.description"), path("auto_hide_reserve_space"),
+            ToggleSetting{bar.autoHideReserveSpace}, "autohide immersive exclusive zone"
+        );
+        e.visibleWhen = [autoHideOn, reserveSpaceOn](const Config& c) { return autoHideOn(c) && reserveSpaceOn(c); };
+        entries.push_back(std::move(e));
+      }
       entries.push_back(makeEntry(
           section, "general", tr("settings.schema.bar.layer.label"), tr("settings.schema.bar.layer.description"),
           path("layer"),
@@ -3844,7 +4101,7 @@ namespace settings {
       ));
       entries.push_back(makeEntry(
           section, "layout", tr("settings.schema.shared.ends-margin.label"),
-          tr("settings.schema.bar.ends-margin.description"), path("margin_ends"), barMarginStepper(bar.marginEnds),
+          tr("settings.schema.bar.ends-margin.description"), path("margin_ends"), barMarginEndsSetting(bar.marginEnds),
           "gap inset"
       ));
       entries.push_back(makeEntry(
@@ -4308,6 +4565,26 @@ namespace settings {
             tr("settings.schema.bar.reserve-space.description"), monitorPath("reserve_space"),
             ToggleSetting{ovr.reserveSpace.value_or(bar.reserveSpace)}, "exclusive zone"
         ));
+        const SettingVisibility monitorReserveSpaceOn = [barName = bar.name, match = ovr.match](const Config& c) {
+          const BarConfig* b = findBar(c, barName);
+          if (b == nullptr) {
+            return false;
+          }
+          const BarMonitorOverride* o = findMonitorOverride(*b, match);
+          return o != nullptr ? o->reserveSpace.value_or(b->reserveSpace) : b->reserveSpace;
+        };
+        {
+          auto e = makeEntry(
+              section, "general", tr("settings.schema.bar.auto-hide-reserve-space.label"),
+              tr("settings.schema.bar.auto-hide-reserve-space.description"), monitorPath("auto_hide_reserve_space"),
+              ToggleSetting{ovr.autoHideReserveSpace.value_or(bar.autoHideReserveSpace)},
+              "autohide immersive exclusive zone"
+          );
+          e.visibleWhen = [monitorAutoHideOn, monitorReserveSpaceOn](const Config& c) {
+            return monitorAutoHideOn(c) && monitorReserveSpaceOn(c);
+          };
+          entries.push_back(std::move(e));
+        }
         entries.push_back(makeEntry(
             section, "general", tr("settings.schema.bar.layer.label"), tr("settings.schema.bar.layer.description"),
             monitorPath("layer"),
@@ -4336,7 +4613,7 @@ namespace settings {
         entries.push_back(makeEntry(
             section, "layout", tr("settings.schema.shared.ends-margin.label"),
             tr("settings.schema.bar.ends-margin.description"), monitorPath("margin_ends"),
-            barMarginStepper(ovr.marginEnds.value_or(bar.marginEnds)), "gap inset"
+            barMarginEndsSetting(ovr.marginEnds.value_or(bar.marginEnds)), "gap inset"
         ));
         entries.push_back(makeEntry(
             section, "layout", tr("settings.schema.shared.edge-margin.label"),
@@ -4747,19 +5024,22 @@ namespace settings {
     // against the current config, rather than the values captured when building the UI.
     // Hidden settings remain saved and return when their presentation is selected again.
     for (auto& entry : entries) {
-      if (entry.section != SettingsSection::Bar || entry.path.size() < 3 || entry.path[0] != "bar")
+      if (entry.section != SettingsSection::Bar || entry.path.size() < 3 || entry.path[0] != "bar") {
         continue;
+      }
       const bool monitor = entry.path.size() >= 5 && entry.path[2] == "monitor";
       const std::string key = entry.path[monitor ? 4 : 2];
-      if (key == "font_family" || key == "font_weight")
+      if (key == "font_family" || key == "font_weight") {
         entry.group = "layout";
+      }
       const std::string group = entry.group;
       auto previous = std::move(entry.visibleWhen);
       entry.visibleWhen = [barName = entry.path[1], match = monitor ? entry.path[3] : std::string{}, key, group,
                            previous = std::move(previous)](const Config& current) {
         const BarConfig* b = findBar(current, barName);
-        if (!b)
+        if (!b) {
           return false;
+        }
         const auto* o = match.empty() ? nullptr : findMonitorOverride(*b, match);
         const auto effective = [b, o](auto base, auto overrideMember) {
           return o ? (o->*overrideMember).value_or(b->*base) : b->*base;
@@ -4768,27 +5048,35 @@ namespace settings {
         const bool dynamic = mode == "dynamic";
         bool wrap = current.shell.screenWrap.enabled;
         if (key.starts_with("dynamic_") && key != "dynamic_center") {
-          if (!dynamic)
+          if (!dynamic) {
             return false;
-          if (key == "dynamic_visualizer" && !effective(&BarConfig::dynamicMedia, &BarMonitorOverride::dynamicMedia))
+          }
+          if (key == "dynamic_visualizer" && !effective(&BarConfig::dynamicMedia, &BarMonitorOverride::dynamicMedia)) {
             return false;
+          }
           if (key == "dynamic_timer_seconds"
-              && !effective(&BarConfig::dynamicTimers, &BarMonitorOverride::dynamicTimers))
+              && !effective(&BarConfig::dynamicTimers, &BarMonitorOverride::dynamicTimers)) {
             return false;
+          }
           if ((key == "dynamic_alarm_time" || key == "dynamic_snooze_seconds")
-              && !effective(&BarConfig::dynamicAlarms, &BarMonitorOverride::dynamicAlarms))
+              && !effective(&BarConfig::dynamicAlarms, &BarMonitorOverride::dynamicAlarms)) {
             return false;
+          }
         }
-        if (key.starts_with("wrap_") && !wrap)
+        if (key.starts_with("wrap_") && !wrap) {
           return false;
-        if (key == "wrap_join_distance" && mode != "islands")
+        }
+        if (key == "wrap_join_distance" && mode != "islands") {
           return false;
-        if (key == "wrap_clearance" && !effective(&BarConfig::reserveSpace, &BarMonitorOverride::reserveSpace))
+        }
+        if (key == "wrap_clearance" && !effective(&BarConfig::reserveSpace, &BarMonitorOverride::reserveSpace)) {
           return false;
+        }
         if (key == "background_opacity"
             && effective(&BarConfig::transparencyMode, &BarMonitorOverride::transparencyMode)
-                != BarTransparencyMode::Custom)
+                != BarTransparencyMode::Custom) {
           return false;
+        }
         if (dynamic
             && ((group == "widgets" && key != "font_family" && key != "font_weight")
                 || group == "widget-list"
@@ -4803,12 +5091,15 @@ namespace settings {
                 || key == "padding"
                 || key == "shadow"
                 || key == "contact_shadow"
-                || key == "panel_overlap"))
+                || key == "panel_overlap")) {
           return false;
-        if ((wrap || dynamic || mode == "islands") && (key.starts_with("radius_") || key == "concave_edge_corners"))
+        }
+        if ((wrap || dynamic || mode == "islands") && (key.starts_with("radius_") || key == "concave_edge_corners")) {
           return false;
-        if (wrap && (key == "margin_edge" || key == "shadow"))
+        }
+        if (wrap && (key == "margin_edge" || key == "shadow")) {
           return false;
+        }
         return !previous || previous(current);
       };
     }

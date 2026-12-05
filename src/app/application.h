@@ -8,14 +8,16 @@
 #include "calendar/calendar_service.h"
 #include "capture/screenshot_service.h"
 #include "compositors/compositor_platform.h"
+#include "compositors/keyboard_layout_poll_source.h"
 #include "compositors/workspace_alert_service.h"
+#include "compositors/workspace_poll_source.h"
 #include "config/config_monitor.h"
 #include "config/config_poll_source.h"
 #include "config/config_service.h"
-#include "shell/config/config_validation_hooks.h"
 #include "core/files/file_watcher.h"
 #include "core/timer_manager.h"
 #include "dbus/network/external_ip_service.h"
+#include "dbus/notification/job_progress_service.h"
 #include "dbus/notification/notification_poll_source.h"
 #include "dbus/secret/secret_collection_probe.h"
 #include "hooks/battery_hook_state.h"
@@ -30,9 +32,8 @@
 #include "launcher/dmenu_ipc.h"
 #include "net/http_client.h"
 #include "net/http_client_poll_source.h"
-#include "notification/notification_manager.h"
 #include "notification/job_progress.h"
-#include "dbus/notification/job_progress_service.h"
+#include "notification/notification_manager.h"
 #include "render/core/async_texture_cache.h"
 #include "render/core/shared_texture_cache.h"
 #include "render/core/thumbnail_service.h"
@@ -46,6 +47,7 @@
 #include "security/storage_key_provider.h"
 #include "shell/backdrop/backdrop.h"
 #include "shell/bar/bar.h"
+#include "shell/config/config_validation_hooks.h"
 #include "shell/desktop/desktop_widgets_controller.h"
 #include "shell/dock/dock.h"
 #include "shell/hot_corners/hot_corners.h"
@@ -70,6 +72,9 @@
 #include "shell/tray/tray_menu.h"
 #include "shell/wallpaper/panel/wallpaper_scanner.h"
 #include "shell/wallpaper/wallpaper.h"
+#include "shell/wayland/clipboard_poll_source.h"
+#include "shell/wayland/clipboard_service.h"
+#include "shell/wayland/virtual_keyboard_service.h"
 #include "system/battery_warning_monitor.h"
 #include "system/dependency_service.h"
 #include "system/desktop_entry_poll_source.h"
@@ -94,14 +99,10 @@
 #include "ui/dialogs/glyph_picker_dialog_popup.h"
 #include "ui/dialogs/layer_popup_host.h"
 #include "ui/dialogs/search_picker_popup.h"
-#include "wayland/clipboard_poll_source.h"
-#include "wayland/clipboard_service.h"
+#include "ui/signal.h"
 #include "wayland/key_repeat_poll_source.h"
-#include "wayland/keyboard_layout_poll_source.h"
 #include "wayland/text_input_service.h"
-#include "wayland/virtual_keyboard_service.h"
 #include "wayland/wayland_connection.h"
-#include "wayland/workspace_poll_source.h"
 
 #include <atomic>
 #include <cstdint>
@@ -171,11 +172,11 @@ public:
   static std::atomic<bool> s_shutdownRequested;
   static std::atomic<bool> s_restartRequested;
 
-  bool runShellCommand(const std::string& command);
+  bool runShellCommand(const std::string& command, const std::vector<process::EnvOverride>& env = {});
   void triggerShellAction(const std::string& action, wl_output* output = nullptr);
   // Highest layer-shell layer occupied by any bar on the given output. Hot
   // corners place their trigger surfaces on this layer.
-  [[nodiscard]] LayerShellLayer hotCornerLayerForOutput(wl_output* output) const noexcept;
+  LayerShellLayer hotCornerLayerForOutput(wl_output* output) const noexcept;
 
 private:
   void initServices();
@@ -227,8 +228,12 @@ private:
   void onSecretServiceCollectionChanged();
   void retrySecretServiceConsumers(bool defaultCollectionUnlocked = false);
   void scheduleNotificationShellRefresh();
+  // Holds template application while a wallpaper change is decoding or transitioning.
+  void holdTemplatesForWallpaperChange();
+  // Enables the lockscreen DND option when locking and restores the pre-lock state on unlock.
+  void syncLockScreenDoNotDisturb();
   void syncPolkitAgent();
-  [[nodiscard]] bool likelySupportsInSessionPolkit() const noexcept;
+  bool likelySupportsInSessionPolkit() const noexcept;
   void syncClipboardService();
   void syncStorageKeyProvider();
   void syncScreenTimeService();
@@ -238,9 +243,17 @@ private:
   bool runIdleAction(const IdleActionRequest& action);
   bool setOutputPower(bool on);
   void onIconThemeChanged();
+  void refreshIconConsumers();
+  // Applies the effective shell font family and [accessibility] font_scale to the renderer; true if either
+  // changed. The settings window alone also follows the system font size and rebuilds itself when it changes.
+  bool syncShellFont();
+  void refreshFontConsumers();
+  // Points SVG icons of a theme that follows the color scheme at the current palette; true when that changed
+  // what they draw, after reloading the cached textures.
+  bool updateIconColorScheme();
   // Finest time boundary the currently visible shell UI needs. Drives the time
   // poll source so it can park between boundaries instead of waking every second.
-  [[nodiscard]] TimeService::Precision timePrecisionNeeded() const;
+  TimeService::Precision timePrecisionNeeded() const;
   void onGraphicsReset(RenderGraphicsResetStatus status);
   void recoverGraphicsAfterReset();
   void requestAllSurfacesRedraw();
@@ -253,7 +266,7 @@ private:
   [[nodiscard]] std::vector<PollSource*> currentPollSources();
   [[nodiscard]] std::vector<PollSource*> buildPollSources();
 
-  WaylandConnection m_wayland{WaylandConnection::ShellProtocols{}};
+  WaylandConnection m_wayland;
   WorkspaceAlertService m_workspaceAlertService;
   CompositorPlatform m_compositorPlatform{m_wayland};
   security::SecretStore m_secretStore;
@@ -262,7 +275,8 @@ private:
   TextInputService m_textInputService;
   VirtualKeyboardService m_virtualKeyboardService;
   ConfigService m_configService{
-      nythera::config::shell::validator(), nythera::config::shell::overrideEffectivenessChecker()};
+      nythera::config::shell::validator(), nythera::config::shell::overrideEffectivenessChecker()
+  };
   HttpClient m_httpClient;
   FileWatcher m_fileWatcher;
   nythera::theme::CommunityPaletteService m_communityPaletteService{m_httpClient};
@@ -323,6 +337,7 @@ private:
   std::optional<bool> m_notificationDaemonEnabled;
   bool m_notificationDaemonInitFailed = false;
   bool m_notificationShellRefreshScheduled = false;
+  bool m_lockScreenAutoDnd = false;
   BatteryHookState m_batteryHookState;
   BatteryWarningMonitor m_batteryWarningMonitor;
   std::optional<bool> m_prevBatteryPluggedForEvents;
@@ -361,6 +376,11 @@ private:
   RenderContext m_renderContext;
   // Image controls in panels retain cache-backed handles during teardown.
   AsyncTextureCache m_asyncTextureCache;
+  // What updateIconColorScheme() last applied.
+  std::vector<std::string> m_iconColorSchemeRoots;
+  Palette m_iconColorSchemePalette;
+  std::string m_appliedFontFamily;
+  float m_appliedTextScale = 0.0F;
   // Outlives the panels, widgets, and layers whose pixel stream views register with it.
   PixelStreamService m_pixelStreamService;
   ThumbnailService m_thumbnailService;
@@ -446,9 +466,13 @@ private:
   Timer m_launcherAutoPasteTimer;
   Timer m_pluginAutoUpdateTimer;
   Timer m_graphicsRecoveryTimer;
+  Timer m_templateHoldTimer;
   std::uint64_t m_greeterSyncGeneration = 0;
   int m_graphicsRecoveryAttempts = 0;
   bool m_graphicsRecoveryScheduled = false;
 
   std::unique_ptr<MainLoop> m_mainLoop;
+
+  // Kept last so it disconnects before the surfaces it refreshes are destroyed.
+  Signal<>::ScopedConnection m_cornerRadiusConn;
 };

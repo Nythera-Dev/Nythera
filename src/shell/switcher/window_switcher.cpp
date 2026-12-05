@@ -23,9 +23,12 @@
 #include "shell/surface/shadow.h"
 #include "shell/switcher/window_switcher_carousel_style.h"
 #include "shell/switcher/window_switcher_compact_style.h"
+#include "shell/switcher/window_switcher_grid_style.h"
 #include "shell/switcher/window_switcher_icons_style.h"
 #include "shell/switcher/window_switcher_membership.h"
 #include "shell/switcher/window_switcher_tile.h"
+#include "shell/wayland/foreign_toplevels.h"
+#include "shell/wayland/layer_surface.h"
 #include "system/app_identity.h"
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
@@ -35,7 +38,6 @@
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "util/string_utils.h"
-#include "wayland/layer_surface.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -59,9 +61,9 @@ namespace {
   constexpr int kMinThumbnailWidth = 320;
   constexpr int kMaxThumbnailWidth = 2048;
 
-  [[nodiscard]] WindowSwitcherStyleLayout computeSwitcherLayout(
+  WindowSwitcherStyleLayout computeSwitcherLayout(
       float screenWidth, float screenHeight, float scale, std::size_t windowCount, std::size_t selectedIndex,
-      const ShellConfig::WindowSwitcherConfig& config
+      const ShellConfig::WindowSwitcherConfig& config, std::size_t gridFirstRow = 0
   ) {
     const WindowSwitcherStyleContext context{
         .screenWidth = screenWidth,
@@ -71,9 +73,13 @@ namespace {
         .selectedIndex = selectedIndex,
         .showCaption = config.showCaption,
         .showCount = config.showCount,
+        .gridFirstRow = gridFirstRow,
     };
     if (config.style == ShellConfig::WindowSwitcherStyle::Compact) {
       return computeWindowSwitcherCompactLayout(context);
+    }
+    if (config.style == ShellConfig::WindowSwitcherStyle::Grid) {
+      return computeWindowSwitcherGridLayout(context);
     }
     if (config.style == ShellConfig::WindowSwitcherStyle::Icons) {
       return computeWindowSwitcherIconsLayout(context);
@@ -82,7 +88,7 @@ namespace {
   }
 
   // Physical-pixel size of the largest preview.
-  [[nodiscard]] ThumbnailTarget
+  ThumbnailTarget
   thumbnailTargetFor(const WaylandOutput& output, float uiScale, const ShellConfig::WindowSwitcherConfig& config) {
     const auto layout = computeSwitcherLayout(
         static_cast<float>(output.effectiveLogicalWidth()), static_cast<float>(output.effectiveLogicalHeight()),
@@ -90,7 +96,7 @@ namespace {
     );
 
     const float cardWidth = layout.cards.empty() ? 0.0F : layout.cards.front().width;
-    const float previewWidth = std::max(0.0F, cardWidth - Style::spaceXs * uiScale * 2.0F);
+    const float previewWidth = std::max(0.0F, cardWidth - Style::spaceXs * uiScale * layout.contentScale * 2.0F);
     const float renderScale = output.configuredScale() > 0.0F ? output.configuredScale() : 1.0F;
     const int width =
         std::clamp(static_cast<int>(std::lround(previewWidth * renderScale)), kMinThumbnailWidth, kMaxThumbnailWidth);
@@ -100,7 +106,7 @@ namespace {
     return ThumbnailTarget{.width = width, .height = height};
   }
 
-  [[nodiscard]] std::string resolveWindowIconPath(const std::string& appId, IconResolver& iconResolver, int iconSize) {
+  std::string resolveWindowIconPath(const std::string& appId, IconResolver& iconResolver, int iconSize) {
     if (appId.empty()) {
       return {};
     }
@@ -124,7 +130,7 @@ namespace {
     return iconResolver.resolve("application-x-executable", iconSize);
   }
 
-  [[nodiscard]] std::string resolveWindowAppLabel(const std::string& appId) {
+  std::string resolveWindowAppLabel(const std::string& appId) {
     if (appId.empty()) {
       return {};
     }
@@ -135,42 +141,32 @@ namespace {
     return appId;
   }
 
-  [[nodiscard]] float shellUiScale(const ConfigService* config) noexcept {
+  float shellUiScale(const ConfigService* config) noexcept {
     return config != nullptr ? config->config().accessibility.uiScale : 1.0F;
   }
 
-  [[nodiscard]] const WaylandOutput* findOutput(const WaylandConnection& wayland, wl_output* output) {
-    for (const auto& entry : wayland.outputs()) {
-      if (entry.output == output) {
-        return &entry;
-      }
-    }
-    return nullptr;
-  }
-
-  [[nodiscard]] std::uintptr_t wlrHandleForToplevel(const ToplevelInfo& info) noexcept {
+  std::uintptr_t wlrHandleForToplevel(const ToplevelInfo& info) noexcept {
     if (info.handle != nullptr) {
       return reinterpret_cast<std::uintptr_t>(info.handle);
     }
     return 0;
   }
 
-  [[nodiscard]] std::uintptr_t extHandleForToplevel(const ToplevelInfo& info) noexcept {
+  std::uintptr_t extHandleForToplevel(const ToplevelInfo& info) noexcept {
     if (info.extHandle != nullptr) {
       return reinterpret_cast<std::uintptr_t>(info.extHandle);
     }
     return 0;
   }
 
-  [[nodiscard]] std::optional<std::string>
-  windowIdForToplevelInfo(const CompositorPlatform& platform, const ToplevelInfo& info) {
+  std::optional<std::string> windowIdForToplevelInfo(const CompositorPlatform& platform, const ToplevelInfo& info) {
     if (info.exactIdentity && !info.identifier.empty()) {
       return info.identifier;
     }
     return platform.compositorWindowIdForToplevelInfo(info);
   }
 
-  [[nodiscard]] std::string canonicalWindowId(std::string_view windowId) {
+  std::string canonicalWindowId(std::string_view windowId) {
     if (windowId.empty()) {
       return {};
     }
@@ -182,14 +178,14 @@ namespace {
     return std::string(windowId);
   }
 
-  [[nodiscard]] std::string identityKeyForToplevelInfo(const CompositorPlatform& platform, const ToplevelInfo& info) {
+  std::string identityKeyForToplevelInfo(const CompositorPlatform& platform, const ToplevelInfo& info) {
     if (const auto windowId = windowIdForToplevelInfo(platform, info); windowId.has_value()) {
       return canonicalWindowId(*windowId);
     }
     return toplevel_identity::wlr(wlrHandleForToplevel(info));
   }
 
-  [[nodiscard]] bool identityKeysEqual(const std::string_view lhs, const std::string_view rhs) {
+  bool identityKeysEqual(const std::string_view lhs, const std::string_view rhs) {
     if (lhs == rhs) {
       return true;
     }
@@ -231,9 +227,9 @@ namespace {
     platform.focusCompositorWindow(entry.windowId, true);
   }
 
-  [[nodiscard]] std::string identityKeyForEntry(const WindowSwitcherEntry& entry) { return entry.identityKey; }
+  std::string identityKeyForEntry(const WindowSwitcherEntry& entry) { return entry.identityKey; }
 
-  [[nodiscard]] std::string currentFocusedWindowKey(const CompositorPlatform& platform) {
+  std::string currentFocusedWindowKey(const CompositorPlatform& platform) {
     const auto focusedId = platform.focusedCompositorWindowId();
     if (focusedId.has_value()) {
       return canonicalWindowId(*focusedId);
@@ -249,7 +245,7 @@ namespace {
     return toplevel_identity::wlr(reinterpret_cast<std::uintptr_t>(active->handle));
   }
 
-  [[nodiscard]] std::uintptr_t resolveCloseHandle(
+  std::uintptr_t resolveCloseHandle(
       const CompositorPlatform& platform, std::string_view windowId, std::string_view appId, std::string_view title
   ) {
     if (!windowId.empty()) {
@@ -275,10 +271,10 @@ namespace {
     return 0;
   }
 
-  [[nodiscard]] std::uintptr_t
-  resolveCaptureHandle(const WaylandConnection& wayland, std::string_view appId, std::string_view title) {
+  std::uintptr_t
+  resolveCaptureHandle(const ForeignToplevels& toplevels, std::string_view appId, std::string_view title) {
     const std::string idLower = StringUtils::toLower(appId);
-    const auto windows = wayland.extWindowsForApp(idLower, idLower);
+    const auto windows = toplevels.extWindowsForApp(idLower, idLower);
     ext_foreign_toplevel_handle_v1* matched = nullptr;
     for (const auto& info : windows) {
       if (info.extHandle == nullptr || (!title.empty() && info.title != title)) {
@@ -298,7 +294,7 @@ namespace {
     return 0;
   }
 
-  [[nodiscard]] WindowSwitcherEntry makeEntryFromToplevel(
+  WindowSwitcherEntry makeEntryFromToplevel(
       const CompositorPlatform& platform, IconResolver& iconResolver, int iconSize, const std::string& appId,
       const ToplevelInfo& info
   ) {
@@ -326,8 +322,8 @@ namespace {
     std::size_t mruIndex = std::numeric_limits<std::size_t>::max();
   };
 
-  [[nodiscard]] WindowSwitcherEntry makeEntryFromAssignment(
-      const CompositorPlatform& platform, const WaylandConnection& wayland, IconResolver& iconResolver, int iconSize,
+  WindowSwitcherEntry makeEntryFromAssignment(
+      const CompositorPlatform& platform, IconResolver& iconResolver, int iconSize,
       const WorkspaceWindowAssignment& assignment
   ) {
     WindowSwitcherEntry entry;
@@ -340,7 +336,7 @@ namespace {
     entry.title = !assignment.title.empty() ? assignment.title : entry.appLabel;
     entry.iconPath = resolveWindowIconPath(entry.appId, iconResolver, iconSize);
     entry.closeHandle = resolveCloseHandle(platform, entry.windowId, entry.appId, entry.title);
-    entry.captureHandle = resolveCaptureHandle(wayland, entry.appId, entry.title);
+    entry.captureHandle = resolveCaptureHandle(platform.foreignToplevels(), entry.appId, entry.title);
     return entry;
   }
 
@@ -387,7 +383,7 @@ namespace {
 
   // Identity keys of every window the switcher can list right now. Compositors reuse
   // window ids (Hyprland reuses addresses), so MRU ranks must expire with the window.
-  [[nodiscard]] std::unordered_set<std::string> liveWindowKeys(const CompositorPlatform& platform) {
+  std::unordered_set<std::string> liveWindowKeys(const CompositorPlatform& platform) {
     std::unordered_set<std::string> keys;
     keys.reserve(32);
     for (const auto& assignment : platform.workspaceWindowAssignments()) {
@@ -404,8 +400,7 @@ namespace {
     return keys;
   }
 
-  [[nodiscard]] std::optional<std::string>
-  focusedWindowAssignmentKey(const CompositorPlatform& platform, wl_output* output) {
+  std::optional<std::string> focusedWindowAssignmentKey(const CompositorPlatform& platform, wl_output* output) {
     const std::string focusedKey = currentFocusedWindowKey(platform);
     if (focusedKey.empty()) {
       return std::nullopt;
@@ -422,8 +417,7 @@ namespace {
     return std::nullopt;
   }
 
-  [[nodiscard]] switcher_membership::OutputMembership
-  buildOutputMembership(const CompositorPlatform& platform, wl_output* output) {
+  switcher_membership::OutputMembership buildOutputMembership(const CompositorPlatform& platform, wl_output* output) {
     switcher_membership::OutputMembership membership;
     membership.workspaces = platform.workspaces(output);
     membership.overlayKeys = platform.openOverlayWorkspaceKeys(output);
@@ -437,7 +431,7 @@ namespace {
     return membership;
   }
 
-  [[nodiscard]] std::vector<switcher_membership::OutputMembership> collectOutputMemberships(
+  std::vector<switcher_membership::OutputMembership> collectOutputMemberships(
       const CompositorPlatform& platform, const WaylandConnection& wayland, wl_output* outputFilter
   ) {
     std::vector<switcher_membership::OutputMembership> memberships;
@@ -458,7 +452,7 @@ namespace {
     return memberships;
   }
 
-  [[nodiscard]] std::vector<WorkspaceWindowAssignment> collectSwitcherAssignments(
+  std::vector<WorkspaceWindowAssignment> collectSwitcherAssignments(
       const CompositorPlatform& platform, const WaylandConnection& wayland, wl_output* outputFilter,
       bool currentWorkspaceOnly, bool& membershipFilterApplied
   ) {
@@ -528,7 +522,7 @@ namespace {
 
     for (const auto& [key, assignment] : assignmentByIdentity) {
       WindowSwitcherCandidate candidate;
-      candidate.entry = makeEntryFromAssignment(platform, wayland, iconResolver, iconSize, assignment);
+      candidate.entry = makeEntryFromAssignment(platform, iconResolver, iconSize, assignment);
       candidate.workspaceKey = assignment.workspaceKey;
       candidate.sortX = assignment.x;
       candidate.sortY = assignment.y;
@@ -560,7 +554,8 @@ namespace {
       // wlr toplevels carry no ext handle; only a unique exact app id + title match is trusted.
       if (candidate.entry.captureHandle == 0 && !info.title.empty()) {
         const std::string idLower = StringUtils::toLower(info.appId);
-        const auto match = uniqueExtHandleForTitle(wayland.extWindowsForApp(idLower, idLower), info.title);
+        const auto match =
+            uniqueExtHandleForTitle(platform.foreignToplevels().extWindowsForApp(idLower, idLower), info.title);
         candidate.entry.captureHandle = reinterpret_cast<std::uintptr_t>(match.handle);
       }
       candidate.toplevelOrder = info.order;
@@ -607,7 +602,7 @@ namespace {
     }
   }
 
-  [[nodiscard]] std::optional<WindowSwitcherScope> parseWindowSwitcherScope(std::string_view token) {
+  std::optional<WindowSwitcherScope> parseWindowSwitcherScope(std::string_view token) {
     if (token == "all") {
       return WindowSwitcherScope::All;
     }
@@ -635,14 +630,15 @@ WindowSwitcher::~WindowSwitcher() {
 struct WindowSwitcher::Instance {
   wl_output* output = nullptr;
   float uiLayoutScale = 1.0F;
+  float contentScale = 1.0F;
   std::unique_ptr<LayerSurface> surface;
   AnimationManager animations;
   std::unique_ptr<Node> sceneRoot;
   InputArea* input = nullptr;
   InputArea* panel = nullptr;
   Box* panelBackground = nullptr;
-  Box* dimmer = nullptr;
   InputArea* strip = nullptr;
+  Node* gridContent = nullptr;
   std::vector<WindowSwitcherTile*> tiles;
   Label* counterLabel = nullptr;
   Label* captionLabel = nullptr;
@@ -661,14 +657,12 @@ struct WindowSwitcher::Instance {
 };
 
 void WindowSwitcher::initialize(
-    WaylandConnection& wayland, RenderContext* renderContext, CompositorPlatform& platform, ConfigService* config,
-    AsyncTextureCache* asyncTextures
+    WaylandConnection& wayland, RenderContext* renderContext, CompositorPlatform& platform, ConfigService* config
 ) {
   m_wayland = &wayland;
   m_renderContext = renderContext;
   m_platform = &platform;
   m_config = config;
-  m_asyncTextures = asyncTextures;
   m_thumbnailCapture = std::make_unique<ToplevelThumbnailCapture>(wayland);
 }
 
@@ -749,7 +743,7 @@ void WindowSwitcher::onOutputChange() {
     return;
   }
   if (m_instance != nullptr && m_output != nullptr) {
-    const auto* out = findOutput(*m_wayland, m_output);
+    const auto* out = m_wayland->findOutputByWl(m_output);
     if (out == nullptr) {
       hide();
       return;
@@ -825,6 +819,7 @@ void WindowSwitcher::showWithDirection(wl_output* output, int direction) {
   const bool wasActive = m_active;
   const bool outputChanged = output != m_output;
   if (!wasActive) {
+    m_gridFirstRow = 0;
     recordFocusedWindow();
     cancelShortcutModifierReleaseCheck();
     m_shortcutState.reset();
@@ -966,7 +961,7 @@ std::optional<ThumbnailTarget> WindowSwitcher::currentThumbnailTarget() const {
   if (m_wayland == nullptr) {
     return std::nullopt;
   }
-  const auto* output = findOutput(*m_wayland, m_output);
+  const auto* output = m_wayland->findOutputByWl(m_output);
   if (output == nullptr || !output->hasUsableGeometry()) {
     return std::nullopt;
   }
@@ -1056,7 +1051,9 @@ void WindowSwitcher::captureNextThumbnail() {
     }
     auto* handle = reinterpret_cast<ext_foreign_toplevel_handle_v1*>(request.captureHandle);
     bool handleIsLive = false;
-    m_wayland->visitExtToplevelHandles([&](ext_foreign_toplevel_handle_v1* live) { handleIsLive |= live == handle; });
+    m_platform->foreignToplevels().visitExtToplevelHandles([&](ext_foreign_toplevel_handle_v1* live) {
+      handleIsLive |= live == handle;
+    });
     if (!handleIsLive) {
       continue;
     }
@@ -1076,13 +1073,15 @@ void WindowSwitcher::captureNextThumbnail() {
                 entry.thumbnailTargetWidth = target.width;
               }
             }
+          }
+          m_inFlightThumbnailKey.clear();
+          captureNextThumbnail();
+          if (m_active) {
             if (m_instance != nullptr) {
               m_instance->contentSyncPending = true;
             }
             requestSceneUpdate();
           }
-          m_inFlightThumbnailKey.clear();
-          captureNextThumbnail();
         }
     );
     return;
@@ -1122,7 +1121,24 @@ void WindowSwitcher::cycleSelection(int delta) {
   requestSceneUpdate();
 }
 
-void WindowSwitcher::navigateList(int delta) { cycleSelection(delta); }
+void WindowSwitcher::navigateGridRow(int delta) {
+  if (m_instance == nullptr || !m_instance->styleLayout.grid || m_windows.empty()) {
+    cycleSelection(delta);
+    return;
+  }
+
+  const std::size_t columns = m_instance->styleLayout.gridColumns;
+  const std::size_t count = m_windows.size();
+  const std::size_t rows = (count + columns - 1) / columns;
+  if (rows <= 1) {
+    cycleSelection(delta);
+    return;
+  }
+
+  const std::size_t row = m_selectedIndex / columns;
+  const std::size_t nextRow = delta < 0 ? (row + rows - 1) % rows : (row + 1) % rows;
+  setSelectedIndex(std::min(nextRow * columns + m_selectedIndex % columns, count - 1));
+}
 
 void WindowSwitcher::prioritizeSelectedThumbnail() {
   if (m_selectedIndex >= m_windows.size()
@@ -1252,8 +1268,9 @@ void WindowSwitcher::syncSelection(bool animate) {
   if (m_instance->surface->width() > 0 && m_instance->surface->height() > 0) {
     m_instance->styleLayout = computeSwitcherLayout(
         static_cast<float>(m_instance->surface->width()), static_cast<float>(m_instance->surface->height()),
-        m_instance->uiLayoutScale, m_windows.size(), m_selectedIndex, switcherConfig
+        m_instance->uiLayoutScale, m_windows.size(), m_selectedIndex, switcherConfig, m_gridFirstRow
     );
+    m_gridFirstRow = m_instance->styleLayout.gridFirstRow;
     positionPanel(
         *m_instance, static_cast<float>(m_instance->surface->width()), static_cast<float>(m_instance->surface->height())
     );
@@ -1261,9 +1278,23 @@ void WindowSwitcher::syncSelection(bool animate) {
 
   Renderer& renderer = m_instance->surface->renderTarget().renderer();
   const std::vector<WindowSwitcherCardTarget>& targets = m_instance->styleLayout.cards;
+  const bool grid = m_instance->styleLayout.grid;
+  if (grid != (m_instance->gridContent != nullptr)
+      || std::abs(m_instance->contentScale - m_instance->styleLayout.contentScale) > 0.0001F) {
+    m_instance->contentSyncPending = true;
+    return;
+  }
 
   std::vector<CardTransition> transitions;
   transitions.reserve(m_instance->tiles.size());
+  std::unordered_set<std::string_view> pendingThumbnailKeys;
+  pendingThumbnailKeys.reserve(m_thumbnailQueue.size() + 1);
+  if (!m_inFlightThumbnailKey.empty()) {
+    pendingThumbnailKeys.insert(m_inFlightThumbnailKey);
+  }
+  for (const auto& request : m_thumbnailQueue) {
+    pendingThumbnailKeys.insert(request.windowKey);
+  }
   for (std::size_t windowIndex = 0; windowIndex < m_instance->tiles.size(); ++windowIndex) {
     WindowSwitcherTile* tile = m_instance->tiles[windowIndex];
     if (tile == nullptr) {
@@ -1281,14 +1312,14 @@ void WindowSwitcher::syncSelection(bool animate) {
 
     if (target.visible) {
       tile->bind(
-          renderer, m_windows[windowIndex], target.depth, target.showCaption, target.wideCaption, target.iconPlacement,
-          target.closePlacement
+          renderer, m_windows[windowIndex], pendingThumbnailKeys.contains(identityKeyForEntry(m_windows[windowIndex])),
+          target.depth, target.showCaption, target.wideCaption, target.iconPlacement, target.closePlacement
       );
       tile->setCardSize(target.width, target.height);
       tile->setZIndex(target.zIndex);
       tile->setVisible(true);
 
-      if (!animate) {
+      if (!animate || grid) {
         tile->setPosition(target.x, target.y);
         tile->setScale(1.0F);
         tile->setOpacity(target.opacity);
@@ -1367,7 +1398,13 @@ void WindowSwitcher::syncSelection(bool animate) {
     }
   }
 
-  if (!animate || transitions.empty()) {
+  const float gridFromY = grid ? m_instance->gridContent->y() : 0.0F;
+  const float gridToY = m_instance->styleLayout.gridContentY;
+  if (grid && !animate) {
+    m_instance->gridContent->setPosition(0.0F, gridToY);
+  }
+
+  if (!animate || (transitions.empty() && (!grid || gridFromY == gridToY))) {
     return;
   }
 
@@ -1381,7 +1418,10 @@ void WindowSwitcher::syncSelection(bool animate) {
   InputArea* animationOwner = instance->strip;
   instance->carouselAnimId = instance->animations.animate(
       0.0F, 1.0F, Style::animNormal, Easing::EaseOutCubic,
-      [instance, transitions](float progress) {
+      [instance, transitions, gridFromY, gridToY](float progress) {
+        if (instance->gridContent != nullptr) {
+          instance->gridContent->setPosition(0.0F, std::lerp(gridFromY, gridToY, progress));
+        }
         for (const CardTransition& transition : transitions) {
           transition.tile->setPosition(
               std::lerp(transition.fromX, transition.toX, progress),
@@ -1589,19 +1629,19 @@ bool WindowSwitcher::onKeyboardEvent(const KeyboardEvent& event) {
   }
 
   if (matchesAction(KeybindAction::Left)) {
-    navigateList(-1);
+    cycleSelection(-1);
     return true;
   }
   if (matchesAction(KeybindAction::Right)) {
-    navigateList(1);
+    cycleSelection(1);
     return true;
   }
   if (matchesAction(KeybindAction::Up)) {
-    navigateList(-1);
+    navigateGridRow(-1);
     return true;
   }
   if (matchesAction(KeybindAction::Down)) {
-    navigateList(1);
+    navigateGridRow(1);
     return true;
   }
 
@@ -1680,7 +1720,7 @@ void WindowSwitcher::ensureSurface() {
   if (m_wayland == nullptr || m_renderContext == nullptr || m_output == nullptr) {
     return;
   }
-  const auto* output = findOutput(*m_wayland, m_output);
+  const auto* output = m_wayland->findOutputByWl(m_output);
   if (output == nullptr || !output->hasUsableGeometry()) {
     return;
   }
@@ -1705,6 +1745,7 @@ void WindowSwitcher::ensureSurface() {
       .keyboard = LayerShellKeyboard::Exclusive,
       .defaultWidth = static_cast<std::uint32_t>(output->effectiveLogicalWidth()),
       .defaultHeight = static_cast<std::uint32_t>(output->effectiveLogicalHeight()),
+      .prewarmBlur = true,
   };
 
   inst->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(config));
@@ -1777,8 +1818,9 @@ void WindowSwitcher::prepareFrame(Instance& instance, bool /*needsUpdate*/, bool
       m_config != nullptr ? m_config->config().shell.windowSwitcher : ShellConfig::WindowSwitcherConfig{};
   const auto layout = computeSwitcherLayout(
       static_cast<float>(width), static_cast<float>(height), instance.uiLayoutScale, m_windows.size(), m_selectedIndex,
-      switcherConfig
+      switcherConfig, m_gridFirstRow
   );
+  m_gridFirstRow = layout.gridFirstRow;
   const bool needsSceneBuild = instance.sceneRoot == nullptr
       || static_cast<std::uint32_t>(std::round(instance.sceneRoot->width())) != width
       || static_cast<std::uint32_t>(std::round(instance.sceneRoot->height())) != height
@@ -1786,7 +1828,8 @@ void WindowSwitcher::prepareFrame(Instance& instance, bool /*needsUpdate*/, bool
       || instance.style != switcherConfig.style
       || instance.showCaption != switcherConfig.showCaption
       || instance.showCount != switcherConfig.showCount
-      || instance.showAppIcon != switcherConfig.showAppIcon;
+      || instance.showAppIcon != switcherConfig.showAppIcon
+      || std::abs(instance.contentScale - layout.contentScale) > 0.0001F;
   if (needsSceneBuild) {
     instance.styleLayout = layout;
     buildScene(instance, width, height);
@@ -1852,16 +1895,31 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
   }
 
   std::vector<InputRect> blurRects;
+  const float scale = instance.uiLayoutScale * layout.contentScale;
+  InputRect viewport;
+  if (layout.grid) {
+    float left = 0.0F;
+    float top = 0.0F;
+    float right = 0.0F;
+    float bottom = 0.0F;
+    Node::transformedBounds(instance.strip, left, top, right, bottom);
+    viewport = {
+        .x = static_cast<int>(std::floor(left)),
+        .y = static_cast<int>(std::floor(top)),
+        .width = static_cast<int>(std::ceil(right) - std::floor(left)),
+        .height = static_cast<int>(std::ceil(bottom) - std::floor(top)),
+    };
+  }
   if (layout.boxed && instance.panelBackground != nullptr) {
     float left = 0.0F;
     float top = 0.0F;
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(instance.panelBackground, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
     auto strips =
         Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(instance.uiLayoutScale));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
@@ -1875,13 +1933,32 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(tile, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
-    auto strips =
-        Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(instance.uiLayoutScale));
-    blurRects.insert(blurRects.end(), strips.begin(), strips.end());
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
+    if (layout.grid
+        && (blurX >= viewport.x + viewport.width
+            || blurY >= viewport.y + viewport.height
+            || blurX + blurW <= viewport.x
+            || blurY + blurH <= viewport.y)) {
+      continue;
+    }
+    auto strips = Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusXl(scale));
+    for (auto strip : strips) {
+      if (layout.grid) {
+        // Clip the strips to preserve rounded card corners while scrolling.
+        const int clippedRight = std::min(strip.x + strip.width, viewport.x + viewport.width);
+        const int clippedBottom = std::min(strip.y + strip.height, viewport.y + viewport.height);
+        strip.x = std::max(strip.x, viewport.x);
+        strip.y = std::max(strip.y, viewport.y);
+        strip.width = clippedRight - strip.x;
+        strip.height = clippedBottom - strip.y;
+      }
+      if (strip.width > 0 && strip.height > 0) {
+        blurRects.push_back(strip);
+      }
+    }
   }
   if (instance.countBackground != nullptr) {
     float left = 0.0F;
@@ -1889,12 +1966,11 @@ void WindowSwitcher::positionPanel(Instance& instance, float screenW, float scre
     float right = 0.0F;
     float bottom = 0.0F;
     Node::transformedBounds(instance.countBackground, left, top, right, bottom);
-    const int blurX = static_cast<int>(std::floor(left));
-    const int blurY = static_cast<int>(std::floor(top));
-    const int blurW = std::max(1, static_cast<int>(std::ceil(right) - std::floor(left)));
-    const int blurH = std::max(1, static_cast<int>(std::ceil(bottom) - std::floor(top)));
-    auto strips =
-        Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusMd(instance.uiLayoutScale));
+    const int blurX = static_cast<int>(std::lround(left));
+    const int blurY = static_cast<int>(std::lround(top));
+    const int blurW = std::max(1, static_cast<int>(std::lround(right)) - blurX);
+    const int blurH = std::max(1, static_cast<int>(std::lround(bottom)) - blurY);
+    auto strips = Surface::tessellateRoundedRect(blurX, blurY, blurW, blurH, Style::scaledRadiusMd(scale));
     blurRects.insert(blurRects.end(), strips.begin(), strips.end());
   }
   instance.surface->setBlurRegion(blurRects);
@@ -1910,7 +1986,8 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
 
   const auto w = static_cast<float>(width);
   const auto h = static_cast<float>(height);
-  const float scale = instance.uiLayoutScale;
+  instance.contentScale = instance.styleLayout.contentScale;
+  const float scale = instance.uiLayoutScale * instance.contentScale;
 
   Renderer& renderer = instance.surface->renderTarget().renderer();
   instance.sceneRoot = ui::node({});
@@ -1929,11 +2006,15 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
         .pressed = key.pressed,
         .preedit = key.preedit,
     };
-    (void)onKeyboardEvent(event);
+    onKeyboardEvent(event);
   });
 
   input->setOnAxisHandler([this](const InputArea::PointerData& data) -> bool {
     if (data.axis != WL_POINTER_AXIS_VERTICAL_SCROLL && data.axis != WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+      return false;
+    }
+
+    if (m_instance != nullptr && m_instance->styleLayout.grid && data.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
       return false;
     }
 
@@ -1950,7 +2031,6 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
 
   input->addChild(
       ui::box({
-          .out = &instance.dimmer,
           .fill = colorSpecFromRole(ColorRole::Shadow),
           .width = w,
           .height = h,
@@ -1972,7 +2052,8 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
           .fill = colorSpecFromRole(ColorRole::Surface),
           .border = scaleAlpha(colorSpecFromRole(ColorRole::OutlineVariant), Style::disabledOutlineAlpha),
           .borderWidth = Style::borderWidth,
-          .radius = Style::scaledRadiusXl(scale),
+          .styleRadius = Style::radiusXl,
+          .styleRadiusScale = scale,
           .visible = layout.boxed,
           .participatesInLayout = false,
           .configure = [](Box& box) { box.setSurfaceBackground(); },
@@ -1980,7 +2061,9 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
   );
   std::optional<ColorSpec> iconTint;
   if (m_config != nullptr) {
-    iconTint = effectiveShellAppIconColorizationTint(m_config->config().shell);
+    iconTint = effectiveShellAppIconColorizationTint(
+        m_config->config().shell, m_config->config().shell.windowSwitcher.colorizeIcons
+    );
   }
   const ShellConfig::ShadowConfig shadowConfig =
       m_config != nullptr ? m_config->config().shell.shadow : ShellConfig::ShadowConfig{};
@@ -1994,6 +2077,13 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
       .frameHeight = layout.stripHeight,
       .participatesInLayout = false,
   });
+  strip->setClipChildren(layout.grid);
+  instance.gridContent = nullptr;
+  Node* tileParent = strip.get();
+  if (layout.grid) {
+    auto content = ui::node({.out = &instance.gridContent, .participatesInLayout = false});
+    tileParent = strip->addChild(std::move(content));
+  }
   instance.tiles.clear();
   instance.counterLabel = nullptr;
   instance.captionLabel = nullptr;
@@ -2006,7 +2096,7 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
   instance.showAppIcon = switcherConfig.showAppIcon;
   if (!m_windows.empty()) {
     for (std::size_t windowIndex = 0; windowIndex < m_windows.size(); ++windowIndex) {
-      auto tile = std::make_unique<WindowSwitcherTile>(scale, m_asyncTextures);
+      auto tile = std::make_unique<WindowSwitcherTile>(scale);
       WindowSwitcherTile* tilePtr = tile.get();
       const WindowSwitcherCardTarget& target = layout.cards[windowIndex];
       tile->setCardSize(target.width, target.height);
@@ -2014,6 +2104,7 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
       tile->setAppIconColorizeTint(iconTint);
       tile->setShadowStyle(selectedShadowStyle);
       tile->setShowCaption(switcherConfig.showCaption);
+      tile->setIntegratedCaption(layout.grid);
       const bool iconsOnly = switcherConfig.style == ShellConfig::WindowSwitcherStyle::Icons;
       tile->setShowPreview(!iconsOnly);
       tile->setShowAppIcon(iconsOnly || switcherConfig.showAppIcon);
@@ -2024,7 +2115,7 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
       });
       tile->setOnClose([this, windowIndex] { closeWindowAt(windowIndex); });
       instance.tiles.push_back(tilePtr);
-      strip->addChild(std::move(tile));
+      tileParent->addChild(std::move(tile));
     }
   }
   panel->addChild(std::move(strip));
@@ -2049,7 +2140,8 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
         .fill = colorSpecFromRole(ColorRole::Surface),
         .border = scaleAlpha(colorSpecFromRole(ColorRole::OutlineVariant), Style::disabledOutlineAlpha),
         .borderWidth = Style::borderWidth,
-        .radius = Style::scaledRadiusMd(scale),
+        .styleRadius = Style::radiusMd,
+        .styleRadiusScale = scale,
         .width = layout.countWidth,
         .height = layout.countHeight,
         .participatesInLayout = false,
@@ -2084,7 +2176,6 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
   instance.sceneRoot->addChild(std::move(input));
   syncSelection(false);
   instance.sceneRoot->layout(renderer);
-  positionPanel(instance, w, h);
 
   instance.surface->setSceneRoot(instance.sceneRoot.get());
   instance.inputDispatcher.setSceneRoot(instance.sceneRoot.get());
@@ -2097,19 +2188,13 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
     instance.inputDispatcher.setFocus(instance.input);
   }
 
-  if (!instance.revealStarted && instance.panel != nullptr && instance.dimmer != nullptr) {
+  if (!instance.revealStarted && instance.panel != nullptr) {
     instance.revealStarted = true;
-    instance.panel->setOpacity(0.0F);
     instance.panel->setScale(Style::windowSwitcherRevealScale);
-    instance.dimmer->setOpacity(0.0F);
     instance.animations.animate(
-        0.0F, 1.0F, Style::animNormal, Easing::EaseOutCubic,
-        [panelNode = instance.panel, dimmer = instance.dimmer](float value) {
-          panelNode->setOpacity(value);
-          panelNode->setScale(Style::windowSwitcherRevealScale + (1.0F - Style::windowSwitcherRevealScale) * value);
-          dimmer->setOpacity(Style::windowSwitcherDimOpacity * value);
-        },
-        {}, instance.panel
+        Style::windowSwitcherRevealScale, 1.0F, Style::animNormal, Easing::EaseOutCubic,
+        [panelNode = instance.panel](float value) { panelNode->setScale(value); }, {}, instance.panel
     );
   }
+  positionPanel(instance, w, h);
 }

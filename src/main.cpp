@@ -1,6 +1,6 @@
 #include "app/application.h"
+#include "app/shell_library.h"
 #include "app/single_instance_lock.h"
-#include "auth/pam_authenticator.h"
 #include "cli/completions.h"
 #include "cli/help.h"
 #include "cli/parse.h"
@@ -9,6 +9,7 @@
 #include "core/build_info.h"
 #include "core/files/resource_paths.h"
 #include "core/log.h"
+#include "core/process/process.h"
 #include "core/process/process_fds.h"
 #include "ipc/cli.h"
 #include "launcher/dmenu_cli.h"
@@ -19,16 +20,21 @@
 
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <clocale>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <format>
 #include <limits>
 #include <print>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #ifdef __GLIBC__
@@ -45,6 +51,47 @@ namespace {
 
   constexpr const char* kDaemonPipeEnv = "NYTHERA_DAEMON_PIPE_FD";
   int g_daemonPipe = -1;
+
+  bool notifyServiceReady(std::string_view socketPath) {
+    if (socketPath.empty()) {
+      return true;
+    }
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (socketPath.size() >= sizeof(address.sun_path) || (socketPath.front() != '/' && socketPath.front() != '@')) {
+      errno = EINVAL;
+      return false;
+    }
+    std::memcpy(address.sun_path, socketPath.data(), socketPath.size());
+    const bool abstract = socketPath.front() == '@';
+    if (abstract) {
+      address.sun_path[0] = '\0';
+    }
+    const auto length = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + socketPath.size() + !abstract);
+    const int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+      return false;
+    }
+    constexpr std::string_view ready = "READY=1";
+    ssize_t sent = 0;
+    do {
+      sent = sendto(fd, ready.data(), ready.size(), MSG_NOSIGNAL, reinterpret_cast<sockaddr*>(&address), length);
+    } while (sent < 0 && errno == EINTR);
+    const int sendError = errno;
+    close(fd);
+    errno = sendError;
+    return sent == static_cast<ssize_t>(ready.size());
+  }
+
+  bool isDirectSystemdService(pid_t currentPid, const char* systemdExecPid) {
+    if (currentPid <= 0 || systemdExecPid == nullptr || systemdExecPid[0] == '\0') {
+      return false;
+    }
+    pid_t parsed = 0;
+    const std::string_view value(systemdExecPid);
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
+    return error == std::errc{} && end == value.data() + value.size() && parsed == currentPid;
+  }
 
   void closeFd(int& fd) {
     if (fd == -1) {
@@ -182,10 +229,12 @@ namespace {
     }
 
     if (pid > 0) {
-      if (outPid)
+      if (outPid) {
         *outPid = pid;
-      if (parentPipe)
+      }
+      if (parentPipe) {
         *parentPipe = pipeFds[0];
+      }
       closeFd(pipeFds[1]);
       return SpawnResult::Parent;
     }
@@ -197,7 +246,7 @@ namespace {
     if (::setsid() == -1) {
       std::perror("setsid");
       const int daemonResult = 1;
-      (void)writeAll(pipeFds[1], &daemonResult, sizeof(daemonResult));
+      writeAll(pipeFds[1], &daemonResult, sizeof(daemonResult));
       closeFd(pipeFds[1]);
       _exit(1);
     }
@@ -206,7 +255,7 @@ namespace {
     if (::setenv(kDaemonPipeEnv, pipeFd.c_str(), 1) == -1) {
       std::perror("setenv");
       const int daemonResult = 1;
-      (void)writeAll(pipeFds[1], &daemonResult, sizeof(daemonResult));
+      writeAll(pipeFds[1], &daemonResult, sizeof(daemonResult));
       closeFd(pipeFds[1]);
       _exit(1);
     }
@@ -214,12 +263,12 @@ namespace {
     ::execvp(argv[0], argv);
     std::perror("execvp");
     const int daemonResult = 1;
-    (void)writeAll(pipeFds[1], &daemonResult, sizeof(daemonResult));
+    writeAll(pipeFds[1], &daemonResult, sizeof(daemonResult));
     closeFd(pipeFds[1]);
     _exit(1);
   }
 
-  int runShell(char* argv[]) {
+  int runShell(char* argv[], bool isDaemonChild) {
     // Raise the soft fd limit before any Wayland/EGL init. The NVIDIA EGL/Wayland
     // driver leaks internal sync_file fences slowly across a session; the default
     // 1024 soft cap can be exhausted in a long-running session, after which the
@@ -256,9 +305,18 @@ namespace {
       completeDaemonStartup(1);
       _exit(1);
     }
+    const bool useNotifySocket = !isDaemonChild && isDirectSystemdService(getpid(), std::getenv("SYSTEMD_EXEC_PID"));
+    const char* inheritedNotifySocket = std::getenv("NOTIFY_SOCKET");
+    const std::string notifySocket = useNotifySocket && inheritedNotifySocket != nullptr ? inheritedNotifySocket : "";
+    unsetenv("NOTIFY_SOCKET");
     try {
       Application app;
-      app.run([] { completeDaemonStartup(0); });
+      app.run([notifySocket] {
+        completeDaemonStartup(0);
+        if (!notifyServiceReady(notifySocket)) {
+          throw std::runtime_error(std::format("failed to report service readiness: {}", std::strerror(errno)));
+        }
+      });
     } catch (const std::exception& e) {
       logError("fatal: {}", e.what());
       completeDaemonStartup(1);
@@ -345,36 +403,44 @@ int main(int argc, char* argv[]) {
   }
 
   if (argc >= 2) {
-    if (nythera::theme::isFirefoxNativeMessagingLaunch(argc, argv))
+    if (nythera::theme::isFirefoxNativeMessagingLaunch(argc, argv)) {
       return nythera::theme::runFirefoxNativeMessagingHost();
-    if (std::strcmp(argv[1], "completions") == 0)
+    }
+    if (std::strcmp(argv[1], "completions") == 0) {
       return nythera::cli::runCompletionsCli(argc, argv);
-    if (std::strcmp(argv[1], "firefox-theme") == 0)
+    }
+    if (std::strcmp(argv[1], "firefox-theme") == 0) {
       return nythera::theme::runFirefoxThemeCli(argc, argv);
-    if (std::strcmp(argv[1], "theme") == 0)
+    }
+    if (std::strcmp(argv[1], "theme") == 0) {
       return nythera::theme::runCli(argc, argv);
-    if (std::strcmp(argv[1], "msg") == 0)
+    }
+    if (std::strcmp(argv[1], "msg") == 0) {
       return nythera::ipc::runCli(argc, argv);
-    if (std::strcmp(argv[1], "restart") == 0)
+    }
+    if (std::strcmp(argv[1], "restart") == 0) {
       return nythera::ipc::runRestartCli(argc, argv);
-    if (std::strcmp(argv[1], "stop") == 0)
+    }
+    if (std::strcmp(argv[1], "stop") == 0) {
       return nythera::ipc::runStopCli(argc, argv);
-    // Internal mode for PAM authentication after re-exec.
-    if (std::strcmp(argv[1], "pam-helper") == 0)
-      return PamAuthenticator::runHelperMode(argc, argv);
-    if (std::strcmp(argv[1], "config") == 0)
+    }
+    if (std::strcmp(argv[1], "config") == 0) {
       return nythera::config::runCli(argc, argv);
-    if (std::strcmp(argv[1], "dmenu") == 0)
+    }
+    if (std::strcmp(argv[1], "dmenu") == 0) {
       return nythera::launcher::runDmenuCli(argc, argv);
-    if (std::strcmp(argv[1], "plugins") == 0)
+    }
+    if (std::strcmp(argv[1], "plugins") == 0) {
       return nythera::plugins::runCli(argc, argv);
+    }
   }
 
   for (int i = 1; i < argc; ++i) {
     if (argv[i][0] == '-') {
       const int rc = runTopLevelFlag(argv[i]);
-      if (rc >= 0)
+      if (rc >= 0) {
         return rc;
+      }
 
       std::println(stderr, "error: unknown option: {}", argv[i]);
       return 1;
@@ -426,5 +492,5 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  return runShell(argv);
+  return runShell(argv, isDaemonChild);
 }

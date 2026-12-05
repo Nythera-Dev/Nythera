@@ -1,14 +1,14 @@
 #include "compositors/compositor_platform.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/wayland/layer_surface.h"
 #include "shell/workspace_map/workspace_map_panel.h"
 #include "test_check.h"
-#include "wayland/layer_surface.h"
 #include "wayland/surface.h"
 
 class PanelResizeTestAccess {
 public:
   static void checkAttachedResizeEntry() {
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel map(platform);
     PanelManager manager;

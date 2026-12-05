@@ -1,5 +1,7 @@
 #include "shell/bar/widgets/keyboard_layout_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 namespace {
 
   settings::WidgetSettingVisibility glyphShown() { return {"show_glyph", {"true"}}; }
@@ -11,6 +13,10 @@ namespace {
 const nythera::bar::WidgetDefinition<KeyboardLayoutWidget::Options>& keyboardLayoutWidgetDefinition() {
   using nythera::bar::field;
   using Options = KeyboardLayoutWidget::Options;
+  using nythera::bar::glyphPositionField;
+  using nythera::bar::peekDelayField;
+  using nythera::bar::peekField;
+  using nythera::bar::whenAllTrue;
 
   static const nythera::bar::WidgetDefinition<Options> definition{
       .type = "keyboard_layout",
@@ -59,6 +65,9 @@ const nythera::bar::WidgetDefinition<KeyboardLayoutWidget::Options>& keyboardLay
                           .visibleWhen = labelShown(),
                       },
               }),
+              glyphPositionField<Options>(whenAllTrue({"show_glyph", "show_label"})),
+              peekField<Options>(whenAllTrue({"show_glyph", "show_label"})),
+              peekDelayField<Options>(whenAllTrue({"show_glyph", "show_label"})),
           },
       .glyph = [](const Options& options) { return options.glyph; },
       .validateOptions = [](const Options& options) -> std::optional<std::string> {

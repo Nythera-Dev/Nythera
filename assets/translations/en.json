@@ -23,7 +23,8 @@
       "default-message": "Authentication required",
       "invalid-password": "Invalid password",
       "password-placeholder": "Password",
-      "title": "Authentication Required"
+      "title": "Authentication Required",
+      "authentication-failed": "Authentication failed"
     }
   },
   "bar": {
@@ -89,7 +90,13 @@
       "tool-numbering": "Numbered marker (n)",
       "tool-rectangle": "Rectangle (s) · hold Shift for a square",
       "tool-text": "Text (t)",
-      "undo": "Undo (Ctrl+Z)"
+      "undo": "Undo (Ctrl+Z)",
+      "capture": "Capture again",
+      "capture-window": "Capture the window focused when the editor opened (Ctrl+W) · discards the current edit",
+      "zoom": "Zoom · Ctrl+wheel to zoom, Ctrl+drag to pan",
+      "zoom-in": "Zoom in (Ctrl++)",
+      "zoom-out": "Zoom out (Ctrl+-)",
+      "zoom-reset": "Fit to view (Ctrl+0)"
     },
     "screenshot": {
       "annotate-export-failed": "Failed to build the annotated image",
@@ -97,7 +104,8 @@
       "confirm-region": "{copy} to copy · {save} to save · Enter or Space for defaults · {cancel} to cancel · Drag to reselect",
       "fullscreen": "Full screen",
       "overlay-alloc-failed": "Could not display the screenshot overlay (GPU out of video memory?)",
-      "region": "Select region"
+      "region": "Select region",
+      "confirm-region-space": "{copy} to copy · {save} to save · Enter for defaults · {cancel} to cancel · Drag to reselect · Hold Space to move"
     },
     "widgets": {
       "active-window": {
@@ -202,6 +210,11 @@
           "wind": "Wind"
         }
       }
+    },
+    "color-picker": {
+      "copied": "Color copied",
+      "copy-failed": "Could not copy color",
+      "hint": "Click, {pick} or Space to copy · Scroll to zoom · {move} move one pixel (Shift: 10) · {cancel} to cancel"
     }
   },
   "calendar": {
@@ -402,7 +415,8 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi is off",
       "wifi-on": "Wi-Fi is on",
-      "wired-connection": "Wired connection"
+      "wired-connection": "Wired connection",
+      "priority": "Priority"
     },
     "notifications": {
       "clear-all": "Clear all notifications",
@@ -435,7 +449,13 @@
         "resume": "Resume",
         "speed": "Speed"
       },
-      "untitled": "Untitled notification"
+      "untitled": "Untitled notification",
+      "collapse": "Collapse",
+      "collapse-group": "Collapse group",
+      "dismiss": "Dismiss",
+      "dismiss-group": "Dismiss group",
+      "expand": "Expand",
+      "expand-group": "Expand group"
     },
     "power": {
       "battery": "Battery",
@@ -732,7 +752,8 @@
         "visualization-mode-wave": "Wave",
         "visualization-mode-wave-rings": "Wave + Rings",
         "wave-thickness": "Wave Thickness",
-        "widget-section": "Widget"
+        "widget-section": "Widget",
+        "show-media-controls": "Media Controls"
       },
       "state": {
         "grid": "Grid"
@@ -832,7 +853,8 @@
         "objects": "Objects",
         "people": "People",
         "symbols": "Symbols",
-        "travel": "Travel"
+        "travel": "Travel",
+        "unicode": "Unicode"
       },
       "recently-used": "Recently Used"
     },
@@ -923,7 +945,8 @@
   "notifications": {
     "actions": {
       "fallback": "Action",
-      "open": "Open"
+      "open": "Open",
+      "show-in-folder": "Show in folder"
     },
     "inline-reply": {
       "button": "Reply",
@@ -1186,7 +1209,9 @@
         "unset-placeholder": "Click to bind…"
       },
       "list": {
-        "add-entry-placeholder": "Add entry…"
+        "add-entry-placeholder": "Add entry…",
+        "add-entry": "Add entry",
+        "drag": "Reorder"
       },
       "path-browse": {
         "file-title": "Choose file",
@@ -1349,6 +1374,14 @@
               "colors": "Colors",
               "list": "Workspaces",
               "pills": "Pill Style"
+            },
+            "capsule": "Capsule",
+            "colors": "Colors",
+            "content": "Content",
+            "size-text": "Size and Text",
+            "tray": {
+              "drawer": "Drawer",
+              "icon-overrides": "Icon Overrides"
             }
           }
         }
@@ -1618,7 +1651,9 @@
       },
       "layer": {
         "overlay": "Overlay",
-        "top": "Top"
+        "top": "Top",
+        "auto": "Auto",
+        "follow": "Follow"
       },
       "notification-urgency": {
         "critical": "Critical",
@@ -1651,6 +1686,32 @@
         "unit": {
           "imperial": "Imperial",
           "metric": "Metric"
+        }
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT"
+        }
+      },
+      "screenshot": {
+        "region-modifier": {
+          "space": "Space"
+        }
+      },
+      "shell": {
+        "window-switcher-style": {
+          "grid": "Grid"
+        }
+      },
+      "theme": {
+        "terminal-colors": {
+          "palette": "Palette",
+          "standard": "Standard"
+        }
+      },
+      "wallpaper": {
+        "transition": {
+          "crt": "CRT"
         }
       }
     },
@@ -1897,6 +1958,14 @@
         "wallpaper-generation-scheme": {
           "description": "Choose how wallpaper colors are converted into a palette",
           "label": "Wallpaper Generation Scheme"
+        },
+        "font-scale": {
+          "description": "Make all shell text larger or smaller without changing icons or spacing",
+          "label": "Font Scale"
+        },
+        "terminal-colors": {
+          "description": "Palette matches terminal colors to the wallpaper; Standard keeps red, green and yellow recognizable",
+          "label": "Terminal Colors"
         }
       },
       "backdrop": {
@@ -2192,6 +2261,10 @@
         "widget-spacing": {
           "description": "Space between bar widgets",
           "label": "Widget Spacing"
+        },
+        "auto-hide-reserve-space": {
+          "description": "With auto-hide or smart auto-hide, reserve layout only while the bar is visible so hidden windows use the full screen",
+          "label": "Reserve Space While Visible"
         }
       },
       "desktop": {
@@ -2387,6 +2460,18 @@
         "show-running": {
           "description": "Show running applications that are not pinned",
           "label": "Show Running"
+        },
+        "auto-hide-reveal-delay": {
+          "description": "How long the pointer must stay at the screen edge before a hidden dock reveals; 0 reveals immediately",
+          "label": "Reveal Delay"
+        },
+        "icon-saturation": {
+          "description": "Color saturation of application icons; 0 is grayscale",
+          "label": "Icon Saturation"
+        },
+        "icon-shadow": {
+          "description": "Cast a soft shadow following each application icon's shape",
+          "label": "Icon Shadow"
         }
       },
       "hooks": {
@@ -2520,6 +2605,18 @@
         "validate": {
           "description": "Confirm selections, submit inputs, or activate the focused item",
           "label": "Confirm"
+        },
+        "category-next": {
+          "description": "Reveal launcher categories when hidden, then cycle to the next category or Control Center tab",
+          "label": "Category Next"
+        },
+        "category-previous": {
+          "description": "Reveal launcher categories when hidden, then cycle to the previous category or Control Center tab",
+          "label": "Category Previous"
+        },
+        "select-all": {
+          "description": "Select the entire desktop during region screenshot capture",
+          "label": "Select All"
         }
       },
       "lockscreen": {
@@ -2584,6 +2681,14 @@
           "button": "Toggle Editor",
           "description": "Add, move, and resize widgets on the lock screen",
           "label": "Lockscreen Widget Editor"
+        },
+        "dnd": {
+          "description": "Enable Do Not Disturb while the session is locked; the previous state is restored on unlock",
+          "label": "Do Not Disturb"
+        },
+        "tint-color": {
+          "description": "Color of the tint over the lock screen background",
+          "label": "Tint Color"
         }
       },
       "notifications": {
@@ -2683,6 +2788,18 @@
         "width": {
           "description": "Toast width in pixels before scaling",
           "label": "Width"
+        },
+        "group-by-app": {
+          "description": "Group notifications in the history tab by application",
+          "label": "Group by Application"
+        },
+        "newest-on-edge": {
+          "description": "Place each new toast against the screen edge of its position and push older toasts away, instead of appending it at the far end of the stack",
+          "label": "Newest Toast on Edge"
+        },
+        "show-progress-bar": {
+          "description": "Show the progress bar on notification toasts for the remaining timeout, and as a static accent on persistent critical toasts",
+          "label": "Show Progress Bar"
         }
       },
       "panels": {
@@ -3281,6 +3398,18 @@
         "weather-unit": {
           "description": "Unit system for weather display",
           "label": "Units"
+        },
+        "scheduled-brightness": {
+          "description": "Enable automatic brightness changes based on sunrise/sunset schedule",
+          "label": "Scheduled Brightness"
+        },
+        "scheduled-day-brightness": {
+          "description": "Target brightness level during the day",
+          "label": "Day Brightness"
+        },
+        "scheduled-night-brightness": {
+          "description": "Target brightness level at night",
+          "label": "Night Brightness"
         }
       },
       "shared": {
@@ -3340,6 +3469,10 @@
         },
         "shadow-direction": {
           "label": "Shadow Direction"
+        },
+        "colorize-icons": {
+          "description": "Recolor application icons here using the shared App Icon Color from Appearance",
+          "label": "Colorize App Icons"
         }
       },
       "shell": {
@@ -3741,6 +3874,14 @@
         "window-switcher-style": {
           "description": "Choose the preview carousel, compact preview strip, or icons-only grid",
           "label": "Switcher Style"
+        },
+        "circular-avatar": {
+          "description": "Use circular avatars in the launcher and Control Center; disable to follow the shell's corner roundness",
+          "label": "Circular Avatar"
+        },
+        "screenshot-append-mode-suffix": {
+          "description": "Append a capture-mode suffix such as -region, -annotated, -window, or -desktop to saved filenames",
+          "label": "Append Mode Suffix"
         }
       },
       "system": {
@@ -3855,6 +3996,10 @@
         "transitions": {
           "description": "Effects available when changing wallpaper (one is picked at random per change)",
           "label": "Transition Effects"
+        },
+        "sync-transitions": {
+          "description": "Use the same transition effect on all monitors when wallpapers change",
+          "label": "Sync Transitions Across Monitors"
         }
       }
     },
@@ -4399,6 +4544,18 @@
           "workspace-switch": {
             "description": "Switch to the adjacent workspace on the target monitor (stops at both ends)",
             "label": "Switch workspace"
+          },
+          "color-pick": {
+            "description": "Pick a color from the screen and copy its hex value",
+            "label": "Pick color"
+          },
+          "nightlight-temperature-clear": {
+            "description": "Return night light to its scheduled or forced temperature",
+            "label": "Clear night light temperature"
+          },
+          "nightlight-temperature-set": {
+            "description": "Override the night light temperature (1000-10000 K)",
+            "label": "Set night light temperature"
           }
         },
         "default": "Default",
@@ -4493,7 +4650,10 @@
         "time": "Time",
         "workspace-label-centered": "Centered",
         "workspace-label-corner": "Corner",
-        "workspace-label-inside": "Inside Pill"
+        "workspace-label-inside": "Inside Pill",
+        "default": "Default",
+        "desktop": "Desktop",
+        "symbolic": "Symbolic"
       },
       "settings": {
         "vertical-title": {
@@ -4692,11 +4852,13 @@
           "description": "Icon glyph name",
           "label": "Glyph",
           "sysmon-description": "Custom icon glyph; leave empty to use the icon for the selected stat",
-          "volume-description": "Custom icon glyph; leave empty to use the built-in dynamic icons"
+          "volume-description": "Custom icon glyph; leave empty to use the built-in dynamic icons",
+          "tray-description": "Custom tray glyph; leave empty for a chevron pointing toward the drawer or peek reveal"
         },
         "glyph-position": {
           "description": "Place the glyph or custom image and custom label relative to the value or visualization",
-          "label": "Glyph Position"
+          "label": "Glyph Position",
+          "sysmon-description": "Place the glyph or custom image and custom label relative to the value or visualization"
         },
         "group-by-workspace": {
           "description": "Group taskbar icons into workspace capsules when compositor data is available",
@@ -5151,6 +5313,55 @@
         "workspace-label-placement": {
           "description": "Corner, centered on the edge, or inside the pill",
           "label": "Workspace Label Placement"
+        },
+        "circular-album-art": {
+          "description": "Draw the album artwork as a full circle instead of using the bar capsule radius",
+          "label": "Circular Album Art"
+        },
+        "colorize-icons": {
+          "description": "Recolor this widget's application icons using the shared App Icon Color from Appearance",
+          "label": "Colorize App Icons"
+        },
+        "drawer-background-opacity": {
+          "description": "Background opacity of the detached drawer panel",
+          "label": "Drawer Background Opacity"
+        },
+        "empty-label": {
+          "description": "Text shown when no window is focused; leave empty to show \"No active window\"",
+          "label": "Empty Label"
+        },
+        "hide-label-when-muted": {
+          "description": "Hide the volume percentage while the device is muted, leaving only the mute icon",
+          "label": "Hide Label When Muted"
+        },
+        "icon-override-blacklist": {
+          "description": "List of tray icons to exclude from icon overrides",
+          "label": "Icon Override Blacklist"
+        },
+        "icon-type": {
+          "description": "Select the type of icons to use in the tray",
+          "label": "Icon Type"
+        },
+        "peek": {
+          "description": "Show only the glyph; the value slides out while the pointer hovers the widget",
+          "label": "Peek"
+        },
+        "peek-delay-ms": {
+          "description": "Hover time in milliseconds before the value starts sliding out; 0 reveals at once",
+          "label": "Peek Delay"
+        },
+        "separator": {
+          "description": "Text between workspace indicators; leave empty for no separator or extra spacing",
+          "label": "Separator"
+        },
+        "separator-color": {
+          "description": "Color role used for workspace separators; fixed hex colors are also supported",
+          "label": "Separator Color"
+        },
+        "workspace-monitors": {
+          "all": "All Monitors",
+          "description": "Choose which monitors' workspaces appear in this widget, in order. Leave empty to show only the workspaces from the monitor hosting the bar",
+          "label": "Workspace Monitors"
         }
       },
       "types": {
@@ -5187,7 +5398,8 @@
         "volume": "Volume",
         "wallpaper": "Wallpaper",
         "weather": "Weather",
-        "workspaces": "Workspaces"
+        "workspaces": "Workspaces",
+        "color-picker": "Color Picker"
       }
     },
     "window": {
@@ -5408,5 +5620,55 @@
     "column-row": "Column, row",
     "tab": "Tab index",
     "tab-hidden": "Hidden tab"
+  },
+  "ui": {
+    "dialogs": {
+      "glyph-picker": {
+        "categories": {
+          "animals": "Animals",
+          "arrows": "Arrows",
+          "badges": "Badges",
+          "brand": "Brand",
+          "buildings": "Buildings",
+          "charts": "Charts",
+          "communication": "Communication",
+          "computers": "Computers",
+          "currencies": "Currencies",
+          "database": "Database",
+          "design": "Design",
+          "development": "Development",
+          "devices": "Devices",
+          "document": "Document",
+          "e-commerce": "E-commerce",
+          "electrical": "Electrical",
+          "extensions": "Extensions",
+          "food": "Food",
+          "games": "Games",
+          "gender": "Gender",
+          "gestures": "Gestures",
+          "health": "Health",
+          "laundry": "Laundry",
+          "letters": "Letters",
+          "logic": "Logic",
+          "map": "Map",
+          "math": "Math",
+          "media": "Media",
+          "mood": "Mood",
+          "nature": "Nature",
+          "numbers": "Numbers",
+          "photography": "Photography",
+          "shapes": "Shapes",
+          "sport": "Sport",
+          "symbols": "Symbols",
+          "system": "System",
+          "text": "Text",
+          "uncategorized": "Uncategorized",
+          "vehicles": "Vehicles",
+          "version-control": "Version control",
+          "weather": "Weather",
+          "zodiac": "Zodiac"
+        }
+      }
+    }
   }
 }

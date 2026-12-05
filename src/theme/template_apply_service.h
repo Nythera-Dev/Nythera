@@ -50,6 +50,9 @@ namespace nythera::theme {
     void setAfterApplyCallback(std::function<void(std::string_view appliedMode, bool paletteChanged)> callback) const;
     // Hook warnings are delivered on the main thread after an application finishes.
     void setWarningCallback(std::function<void(std::string_view)> callback) const;
+    // While held, no new application starts: requests keep coalescing into the pending one,
+    // which starts once the hold is released. An application already running is not paused.
+    void setHeld(bool held) const;
     void registerIpc(IpcService& ipc);
 
   private:
@@ -90,8 +93,8 @@ namespace nythera::theme {
     void persistAppliedIds(const AppliedTemplateIds& ids) const;
     // Run the undo hooks of request.undoBuiltinIds / request.undoCommunityIds and return
     // the ids they resolved.
-    [[nodiscard]] std::vector<std::string> undoBuiltinTemplates(const ApplyRequest& request) const;
-    [[nodiscard]] std::vector<std::string> undoCommunityTemplates(const ApplyRequest& request) const;
+    std::vector<std::string> undoBuiltinTemplates(const ApplyRequest& request) const;
+    std::vector<std::string> undoCommunityTemplates(const ApplyRequest& request) const;
     // Renders and runs one undo hook synchronously. False when it must be retried later.
     [[nodiscard]] bool runUndoHook(
         const ApplyRequest& request, const std::filesystem::path& configPath, std::string_view hook,
@@ -99,7 +102,7 @@ namespace nythera::theme {
     ) const;
     void applyRequest(const ApplyRequest& request) const;
     void workerLoop();
-    [[nodiscard]] bool requestSuperseded(std::uint64_t generation) const;
+    bool requestSuperseded(std::uint64_t generation) const;
     void recordHookWarning(std::uint64_t generation, std::string warning) const;
 
     ConfigService& m_config;
@@ -113,6 +116,7 @@ namespace nythera::theme {
     mutable std::uint64_t m_nextGeneration = 0;
     mutable bool m_shutdown = false;
     mutable bool m_inFlight = false;
+    mutable bool m_held = false;
     mutable std::function<void(std::string_view appliedMode, bool paletteChanged)> m_afterApplyCallback;
     mutable std::function<void(std::string_view)> m_warningCallback;
     mutable std::set<std::string> m_pendingWarnings;

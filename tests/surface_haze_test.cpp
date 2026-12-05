@@ -2,10 +2,10 @@
 #include "render/animation/surface_haze.h"
 #include "render/scene/rect_node.h"
 #include "shell/settings/settings_content_common.h"
+#include "shell/wayland/layer_surface.h"
 #include "test_check.h"
 #include "ui/controls/box.h"
 #include "ui/controls/flex.h"
-#include "wayland/layer_surface.h"
 #include "wayland/wayland_connection.h"
 
 #include <chrono>
@@ -58,7 +58,7 @@ int main() {
   service.detach(&first);
   service.detach(&second);
   TEST_CHECK(!service.timerActive());
-  WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+  WaylandConnection wayland;
   LayerSurface bar(wayland, LayerSurfaceConfig{.nameSpace = "nythera-bar-main"});
   LayerSurface island(wayland, LayerSurfaceConfig{.nameSpace = "nythera-bar-dynamic-main"});
   LayerSurface toast(wayland, LayerSurfaceConfig{.nameSpace = "nythera-notification"});
@@ -97,9 +97,11 @@ int main() {
     TEST_CHECK(resolveColorSpec(settings::settingsSidebarFill(config)).a == 0);
   }
   auto cardStyle = [](const Node& card) {
-    for (const auto& child : card.children())
-      if (child->type() == NodeType::Rect)
+    for (const auto& child : card.children()) {
+      if (child->type() == NodeType::Rect) {
         return static_cast<const RectNode*>(child.get())->style();
+      }
+    }
     TEST_CHECK(false);
     return RoundedRectStyle{};
   };

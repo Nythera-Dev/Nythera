@@ -1,8 +1,8 @@
-#include "theme/theme_service.h"
-
 #include "config/config_service.h"
 #include "theme/custom_palettes.h"
+#include "theme/fixed_palette.h"
 #include "theme/scheme.h"
+#include "theme/theme_service.h"
 
 #include <string>
 #include <utility>
@@ -47,9 +47,13 @@ namespace nythera::theme {
     }
 
     const std::string wallpaperPath = m_config.getPaletteWallpaperPath();
-    const auto generated = resolveWallpaperGenerated(cfg, wallpaperPath);
+    auto generated = resolveWallpaperGenerated(cfg, wallpaperPath);
     if (!generated) {
       return fail("failed to generate palette from wallpaper");
+    }
+
+    if (cfg.terminalColors == TerminalColors::Standard) {
+      applyStandardTerminalColors(*generated);
     }
 
     const std::string name = allocateCustomPaletteName(wallpaperPath, cfg.wallpaperScheme);

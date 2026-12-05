@@ -43,8 +43,9 @@ namespace nythera::theme {
     std::filesystem::path builtinTemplateConfigPath() { return paths::assetPath("templates/builtin.toml"); }
 
     std::string schemeTypeFromConfig(const ThemeConfig& theme) {
-      if (theme.wallpaperScheme.starts_with("m3-"))
+      if (theme.wallpaperScheme.starts_with("m3-")) {
         return theme.wallpaperScheme.substr(3);
+      }
       return theme.wallpaperScheme;
     }
 
@@ -116,6 +117,9 @@ namespace nythera::theme {
         insertStringOrArray(templateTable, "output_path", userTemplate.outputPaths);
         if (!userTemplate.outputPathDynamic.empty()) {
           templateTable.insert_or_assign("output_path_dynamic", userTemplate.outputPathDynamic);
+        }
+        if (!userTemplate.requiresPath.empty()) {
+          templateTable.insert_or_assign("requires_path", userTemplate.requiresPath);
         }
         if (!userTemplate.compareTo.empty()) {
           templateTable.insert_or_assign("compare_to", userTemplate.compareTo);
@@ -231,6 +235,19 @@ namespace nythera::theme {
   void TemplateApplyService::setWarningCallback(std::function<void(std::string_view)> callback) const {
     std::scoped_lock lock(m_mutex);
     m_warningCallback = std::move(callback);
+  }
+
+  void TemplateApplyService::setHeld(bool held) const {
+    {
+      std::scoped_lock lock(m_mutex);
+      if (m_held == held) {
+        return;
+      }
+      m_held = held;
+    }
+    if (!held) {
+      m_cv.notify_one();
+    }
   }
 
   void TemplateApplyService::apply(
@@ -376,10 +393,12 @@ namespace nythera::theme {
     const std::filesystem::path gtk3Dir = gtkConfigDir(GtkToolkit::Gtk3);
     const std::filesystem::path gtk4Dir = gtkConfigDir(GtkToolkit::Gtk4);
     // nythera.css imports the extension index; it has to exist before that import is written.
-    if (gtkToolkits.gtk3)
+    if (gtkToolkits.gtk3) {
       (void)ensureGtkExtensionIndex(gtk3Dir);
-    if (gtkToolkits.gtk4)
+    }
+    if (gtkToolkits.gtk4) {
       (void)ensureGtkExtensionIndex(gtk4Dir);
+    }
 
     if (request.templates.enableBuiltinTemplates
         && !request.templates.builtinIds.empty()
@@ -399,8 +418,9 @@ namespace nythera::theme {
         && !request.templates.communityIds.empty()
         && !requestSuperseded(request.generation)) {
       for (const auto& id : request.templates.communityIds) {
-        if (requestSuperseded(request.generation))
+        if (requestSuperseded(request.generation)) {
           return;
+        }
         if (!isSafeCommunityTemplateId(id)) {
           kLog.warn("skipping unsafe community template id '{}'", id);
           continue;
@@ -430,10 +450,12 @@ namespace nythera::theme {
 
     // Rewrite the index from what is enabled now, then drop extension files nothing imports.
     if (!requestSuperseded(request.generation)) {
-      if (gtkToolkits.gtk3)
-        (void)syncGtkExtensions(gtk3Dir, std::move(gtk3Extensions));
-      if (gtkToolkits.gtk4)
-        (void)syncGtkExtensions(gtk4Dir, std::move(gtk4Extensions));
+      if (gtkToolkits.gtk3) {
+        syncGtkExtensions(gtk3Dir, std::move(gtk3Extensions));
+      }
+      if (gtkToolkits.gtk4) {
+        syncGtkExtensions(gtk4Dir, std::move(gtk4Extensions));
+      }
     }
 
     if ((request.templates.userTemplates.empty() && request.templates.customColors.empty())
@@ -485,7 +507,7 @@ namespace nythera::theme {
   }
 
   void TemplateApplyService::persistAppliedIds(const AppliedTemplateIds& ids) const {
-    (void)m_config.setStateString(
+    m_config.setStateString(
         kStateOwner, ids.stateKey, StringUtils::join({ids.applied.begin(), ids.applied.end()}, " ")
     );
   }
@@ -644,6 +666,9 @@ namespace nythera::theme {
             quietUntil = std::chrono::steady_clock::now() + kRequestQuietWindow;
           }
         }
+
+        // A held service applies nothing until released; the newest request is kept.
+        m_cv.wait(lock, [this] { return m_shutdown || !m_held; });
 
         if (m_shutdown) {
           return;

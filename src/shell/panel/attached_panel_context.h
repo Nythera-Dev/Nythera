@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/animation/animation.h"
 #include "render/core/render_styles.h"
 #include "render/core/screen_frame_geometry.h"
 
@@ -43,6 +44,32 @@ struct AttachedPanelGeometry {
 
 namespace attached_panel {
 
+  [[nodiscard]] constexpr std::int32_t crossAxisLayerMargin(
+      std::int32_t outputOffset, std::int32_t exclusiveZone, std::int32_t otherBarReservation
+  ) noexcept {
+    return exclusiveZone == 0 ? outputOffset - otherBarReservation : outputOffset;
+  }
+
+  inline constexpr Easing islandDepthEasing = Easing::EaseInOutQuad;
+
+  struct IslandRevealBounds {
+    ScreenFrameSpan span;
+    float depth;
+  };
+
+  [[nodiscard]] constexpr IslandRevealBounds
+  islandRevealBounds(ScreenFrameSpan compact, ScreenFrameSpan target, float panelDepth, float progress) noexcept {
+    // With the symmetric depth easing, the footprint settles about one
+    // fifth of the way through opening, then retracts late on closing.
+    constexpr float settledDepth = 0.10F;
+    const float along = std::clamp(progress / settledDepth, 0.0F, 1.0F);
+    const float footprint = along * along * (3.0F - 2.0F * along);
+    return {
+        {std::lerp(compact.begin, target.begin, footprint), std::lerp(compact.end, target.end, footprint)},
+        panelDepth * progress
+    };
+  }
+
   [[nodiscard]] inline float mainAxisRevealClipExtent(
       float surfaceExtent, float compactExtent, float panelExtent, float progress, bool keepPanelFullWidth
   ) noexcept {
@@ -59,8 +86,8 @@ namespace attached_panel {
   // The panel keeps its full cross-axis extent. Its slide may reveal only the
   // body side of the bar: no control pixels may enter the island's neck.
   [[nodiscard]] inline RevealClipRect stagedPanelBodyClip(
-      AttachedRevealDirection direction, float surfaceWidth, float surfaceHeight,
-      float insetX, float insetY, float panelWidth, float panelHeight
+      AttachedRevealDirection direction, float surfaceWidth, float surfaceHeight, float insetX, float insetY,
+      float panelWidth, float panelHeight
   ) noexcept {
     switch (direction) {
     case AttachedRevealDirection::Down:
@@ -71,6 +98,26 @@ namespace attached_panel {
       return {insetX, 0, std::max(0.0F, surfaceWidth - insetX), surfaceHeight};
     case AttachedRevealDirection::Left:
       return {0, 0, std::clamp(insetX + panelWidth, 0.0F, surfaceWidth), surfaceHeight};
+    }
+    return {};
+  }
+
+  // Reverse edges reveal back from the far side of the native panel's body.
+  [[nodiscard]] inline RevealClipRect islandBodyRevealClip(
+      AttachedRevealDirection direction, float insetX, float insetY, float panelWidth, float panelHeight,
+      float surfaceMainOrigin, IslandRevealBounds reveal
+  ) noexcept {
+    const float begin = reveal.span.begin - surfaceMainOrigin;
+    const float extent = reveal.span.end - reveal.span.begin;
+    switch (direction) {
+    case AttachedRevealDirection::Down:
+      return {begin, insetY, extent, reveal.depth};
+    case AttachedRevealDirection::Up:
+      return {begin, insetY + panelHeight - reveal.depth, extent, reveal.depth};
+    case AttachedRevealDirection::Right:
+      return {insetX, begin, reveal.depth, extent};
+    case AttachedRevealDirection::Left:
+      return {insetX + panelWidth - reveal.depth, begin, reveal.depth, extent};
     }
     return {};
   }
@@ -109,7 +156,7 @@ namespace attached_panel {
     };
   }
 
-  [[nodiscard]] inline RectInsets logicalInset(std::string_view barPosition, float radius) {
+  inline RectInsets logicalInset(std::string_view barPosition, float radius) {
     const bool vertical = (barPosition == "left" || barPosition == "right");
     if (vertical) {
       return RectInsets{
@@ -127,7 +174,7 @@ namespace attached_panel {
     };
   }
 
-  [[nodiscard]] inline AttachedRevealDirection revealDirection(std::string_view barPosition) {
+  inline AttachedRevealDirection revealDirection(std::string_view barPosition) {
     if (barPosition == "bottom") {
       return AttachedRevealDirection::Up;
     }
@@ -140,7 +187,7 @@ namespace attached_panel {
     return AttachedRevealDirection::Down;
   }
 
-  [[nodiscard]] inline Radii cornerRadii(std::string_view barPosition, float radius) {
+  inline Radii cornerRadii(std::string_view barPosition, float radius) {
     if (barPosition == "bottom") {
       return Radii{0.0F, 0.0F, radius, radius};
     }

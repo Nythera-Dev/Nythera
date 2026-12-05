@@ -1,9 +1,9 @@
 #include "notification/notification_history_store.h"
 
 #include "core/log.h"
+#include "notification/notification_image.h"
 #include "notification/notification_manager.h"
 #include "render/core/image_decoder.h"
-#include "render/core/image_resize.h"
 #include "security/encrypted_file_store.h"
 #include "util/base64.h"
 #include "util/file_utils.h"
@@ -12,7 +12,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -221,53 +220,6 @@ namespace {
     return out;
   }
 
-  bool packContiguousRgba(const NotificationImageData& img, std::vector<std::uint8_t>& outRgba, int& outW, int& outH) {
-    if (img.width <= 0 || img.height <= 0 || img.data.empty()) {
-      return false;
-    }
-    if (img.bitsPerSample != 8 || (img.channels != 3 && img.channels != 4)) {
-      return false;
-    }
-    outW = img.width;
-    outH = img.height;
-    const int c = img.channels;
-    const std::size_t minStride = static_cast<std::size_t>(outW) * static_cast<std::size_t>(c);
-    const std::size_t rs = (img.rowStride > 0) ? static_cast<std::size_t>(img.rowStride) : minStride;
-    if (rs < minStride || img.data.size() < (static_cast<std::size_t>(outH) - 1U) * rs + minStride) {
-      return false;
-    }
-    outRgba.resize(static_cast<std::size_t>(outW) * static_cast<std::size_t>(outH) * 4);
-    for (int y = 0; y < outH; ++y) {
-      const std::uint8_t* row = img.data.data() + static_cast<std::size_t>(y) * rs;
-      std::uint8_t* dst = outRgba.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(outW) * 4;
-      if (c == 4) {
-        std::memcpy(dst, row, static_cast<std::size_t>(outW) * 4);
-      } else {
-        for (int x = 0; x < outW; ++x) {
-          dst[x * 4 + 0] = row[x * 3 + 0];
-          dst[x * 4 + 1] = row[x * 3 + 1];
-          dst[x * 4 + 2] = row[x * 3 + 2];
-          dst[x * 4 + 3] = 255;
-        }
-      }
-    }
-    return true;
-  }
-
-  void downscaleRgbaIfNeeded(std::vector<std::uint8_t>& rgba, int& w, int& h, int maxSide) {
-    const ImageExtent fitted = fitImageWithin(w, h, maxSide, maxSide);
-    if (fitted.width == w && fitted.height == h) {
-      return;
-    }
-    auto resized = resizeToRgba(rgba.data(), w, h, ResizeSourceLayout::Rgba, fitted.width, fitted.height);
-    if (resized.empty()) {
-      return;
-    }
-    rgba = std::move(resized);
-    w = fitted.width;
-    h = fitted.height;
-  }
-
   std::optional<NotificationImageData> imageFromJson(
       const nlohmann::json& j, const std::filesystem::path& jsonFilePath, const security::SecureKey& key, bool legacy
   ) {
@@ -374,7 +326,7 @@ namespace {
 
     const auto assetsDir = assetsDirectoryForJson(jsonFilePath);
     std::error_code ecMk;
-    (void)FileUtils::createPrivateDirectories(assetsDir, ecMk);
+    FileUtils::createPrivateDirectories(assetsDir, ecMk);
 
     const std::string webpBase = contentAddressedWebpName(rgba.data(), rgba.size());
     const auto webpPath = assetsDir / webpBase;
@@ -448,6 +400,7 @@ namespace {
     j["timeout"] = n.timeout;
     j["urgency"] = std::string(urgencyStr(n.urgency));
     j["actions"] = n.actions;
+    j["icon_is_app_icon"] = n.iconIsAppIcon;
     if (n.icon.has_value()) {
       j["icon"] = *n.icon;
     } else {
@@ -495,6 +448,7 @@ namespace {
     if (j.contains("icon") && !j["icon"].is_null()) {
       n.icon = j["icon"].get<std::string>();
     }
+    n.iconIsAppIcon = j.value("icon_is_app_icon", false);
     if (j.contains("image_data") && j["image_data"].is_object()) {
       n.imageData = imageFromJson(j["image_data"], jsonFilePath, key, legacy);
     }

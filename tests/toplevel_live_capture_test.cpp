@@ -3,6 +3,7 @@
 #include "ext-foreign-toplevel-list-v1-test-server-protocol.h"
 #include "ext-image-capture-source-v1-test-server-protocol.h"
 #include "ext-image-copy-capture-v1-test-server-protocol.h"
+#include "shell/wayland/foreign_toplevels.h"
 #include "test_check.h"
 #include "wayland/wayland_connection.h"
 
@@ -215,9 +216,10 @@ namespace {
 
 int main() {
   Server server;
-  WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+  WaylandConnection wayland;
+  auto& toplevels = wayland.extension<ForeignToplevels>();
   TEST_CHECK(wayland.connect());
-  auto* handle = wayland.extHandleForIdentifier("test-window");
+  auto* handle = toplevels.extHandleForIdentifier("test-window");
   TEST_CHECK(handle);
   ToplevelThumbnailCapture capture(wayland);
   int received = 0;
@@ -227,8 +229,9 @@ int main() {
         TEST_CHECK(image->rgba[0] == 255 && image->rgba[1] == 0);
         ++received;
         TEST_CHECK(image->width == (received < 3 ? 2 : 4));
-        if (received == 3)
+        if (received == 3) {
           capture.cancelInFlight();
+        }
       }
   );
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
@@ -272,8 +275,9 @@ int main() {
         stopped = true;
       }
   );
-  for (int i = 0; i < 8 && !stopped; ++i)
+  for (int i = 0; i < 8 && !stopped; ++i) {
     TEST_CHECK(wl_display_roundtrip(wayland.display()) >= 0);
+  }
   TEST_CHECK(stopped);
   TEST_CHECK(wl_display_roundtrip(wayland.display()) >= 0);
   TEST_CHECK(server.sessions == 3 && server.destroyedSessions == 3);
@@ -282,8 +286,9 @@ int main() {
     TEST_CHECK(image && error.empty() && !capture.busy());
     oneShotDone = true;
   });
-  for (int i = 0; i < 8 && !oneShotDone; ++i)
+  for (int i = 0; i < 8 && !oneShotDone; ++i) {
     TEST_CHECK(wl_display_roundtrip(wayland.display()) >= 0);
+  }
   TEST_CHECK(oneShotDone);
   TEST_CHECK(wl_display_roundtrip(wayland.display()) >= 0);
   TEST_CHECK(server.sessions == 4 && server.destroyedSessions == 4);

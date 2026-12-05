@@ -14,9 +14,11 @@
 #include "system/desktop_entry.h"
 #include "system/easyeffects_service.h"
 #include "system/icon_resolver.h"
+#include "ui/app_icon_colorization.h"
 #include "ui/builders.h"
 #include "ui/controls/context_menu.h"
 #include "ui/controls/context_menu_popup.h"
+#include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "util/string_utils.h"
 
@@ -46,7 +48,7 @@ namespace {
 
   // Application icons for AudioTab rows. Must stay function-local: at TU scope
   // its icon-theme walk runs before main(), on every CLI invocation.
-  [[nodiscard]] IconResolver& audioTabIconResolver() {
+  IconResolver& audioTabIconResolver() {
     static IconResolver resolver;
     return resolver;
   }
@@ -237,7 +239,7 @@ namespace {
     return value;
   }
 
-  [[nodiscard]] bool isBlankSearchKey(std::string_view s) { return StringUtils::isBlank(s); }
+  bool isBlankSearchKey(std::string_view s) { return StringUtils::isBlank(s); }
 
   bool isDesktopTokenDelimiter(unsigned char c) { return c == '-' || c == '_' || c == '.' || std::isspace(c) != 0; }
 
@@ -731,7 +733,7 @@ namespace {
 
   // Hide devices whose active route is unavailable (e.g. an HDMI port with nothing plugged in), but
   // always keep the current default so the active selection is never hidden.
-  [[nodiscard]] std::vector<AudioNode> availableDevices(std::span<const AudioNode> devices, std::uint32_t defaultId) {
+  std::vector<AudioNode> availableDevices(std::span<const AudioNode> devices, std::uint32_t defaultId) {
     std::vector<AudioNode> out;
     out.reserve(devices.size());
     for (const auto& device : devices) {
@@ -863,7 +865,7 @@ namespace {
       setGap(Style::spaceSm * scale);
       setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
       setMinHeight(Style::controlHeightLg * scale);
-      setRadius(Style::scaledRadiusMd(scale));
+      setStyleRadius(Style::radiusMd, scale);
       setFill(colorSpecFromRole(ColorRole::Surface));
       clearBorder();
 
@@ -962,8 +964,8 @@ namespace {
       }
     }
 
-    [[nodiscard]] bool hovered() const noexcept { return m_inputArea != nullptr && m_inputArea->hovered(); }
-    [[nodiscard]] bool pressed() const noexcept { return m_inputArea != nullptr && m_inputArea->pressed(); }
+    bool hovered() const noexcept { return m_inputArea != nullptr && m_inputArea->hovered(); }
+    bool pressed() const noexcept { return m_inputArea != nullptr && m_inputArea->pressed(); }
 
     std::function<void()> m_onSelect;
     RadioButton* m_radio = nullptr;
@@ -975,6 +977,8 @@ namespace {
 
   class ProgramVolumeRow : public Flex {
   public:
+    void setIconColorization(std::optional<ColorSpec> tint) { m_icon->setAppIconColorization(tint); }
+
     ProgramVolumeRow(
         PipeWireService* audio, std::uint32_t id, float sliderMax, float scale,
         std::function<void(float)> onQueueVolume, std::function<void()> onCommitVolume
@@ -987,7 +991,7 @@ namespace {
       setGap(Style::spaceMd * scale);
       setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
       setMinHeight((Style::controlHeightLg + Style::spaceSm) * scale);
-      setRadius(Style::scaledRadiusMd(scale));
+      setStyleRadius(Style::radiusMd, scale);
       setFill(colorSpecFromRole(ColorRole::Surface));
       clearBorder();
 
@@ -1007,10 +1011,21 @@ namespace {
               ui::image({
                   .out = &m_icon,
                   .fit = ImageFit::Contain,
-                  .radius = Style::scaledRadiusMd(scale),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
                   .width = m_iconSize,
                   .height = m_iconSize,
                   .visible = false,
+                  .configure =
+                      [this](Image& image) {
+                        image.setAsyncReadyCallback([this] {
+                          if (m_icon->loadState() == ImageLoadState::Failed) {
+                            m_icon->setVisible(false);
+                            m_lastIconPath.clear();
+                          }
+                          PanelManager::instance().requestLayout();
+                        });
+                      },
               }),
               ui::column(
                   {
@@ -1104,7 +1119,8 @@ namespace {
               .minWidth = Style::controlHeightSm * scale,
               .minHeight = Style::controlHeightSm * scale,
               .padding = Style::spaceXs * scale,
-              .radius = Style::scaledRadiusMd(scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
               .onClick = [this] {
                 if (m_onRoutingMenuRequested) {
                   m_onRoutingMenuRequested(m_routingButton);
@@ -1122,7 +1138,8 @@ namespace {
               .minWidth = Style::controlHeightSm * scale,
               .minHeight = Style::controlHeightSm * scale,
               .padding = Style::spaceXs * scale,
-              .radius = Style::scaledRadiusMd(scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
               .onClick = [this] {
                 if (m_audio == nullptr) {
                   return;
@@ -1142,25 +1159,22 @@ namespace {
         // Load icons lazily during layout.
         const bool iconIdentityChanged = m_lastLoadedIconIdentity != m_iconIdentityKey;
         if (iconIdentityChanged && !m_iconIdentityKey.empty() && !m_iconCandidates.empty()) {
-          bool loaded = false;
+          bool shown = false;
           const int targetPx = static_cast<int>(std::round(m_iconSize));
           for (const std::string& candidate : m_iconCandidates) {
             const auto& resolved = audioTabIconResolver().resolve(candidate, targetPx);
             if (!resolved.empty()) {
-              if (!m_lastIconPath.empty() && resolved == m_lastIconPath) {
-                loaded = true;
-                break;
-              }
-              loaded = m_icon->setSourceFile(renderer, resolved, targetPx, true);
-              if (loaded) {
+              if (resolved != m_lastIconPath) {
+                m_icon->setSourceFile(renderer, resolved, {.targetSize = targetPx, .mipmap = true});
                 m_lastIconPath = resolved;
-                m_icon->setVisible(true);
               }
+              // Shown while loading so the slot does not pop in; the ready callback hides it if the decode fails.
+              shown = m_icon->loadState() != ImageLoadState::Failed;
               break;
             }
           }
-          if (!loaded) {
-            m_icon->setVisible(false);
+          m_icon->setVisible(shown);
+          if (!shown) {
             m_lastIconPath.clear();
           }
           m_lastLoadedIconIdentity = m_iconIdentityKey;
@@ -1355,8 +1369,8 @@ namespace {
       }
     }
 
-    [[nodiscard]] std::uint32_t id() const noexcept { return m_id; }
-    [[nodiscard]] bool dragging() const noexcept { return m_slider != nullptr && m_slider->dragging(); }
+    std::uint32_t id() const noexcept { return m_id; }
+    bool dragging() const noexcept { return m_slider != nullptr && m_slider->dragging(); }
 
   private:
     PipeWireService* m_audio = nullptr;
@@ -1413,7 +1427,7 @@ namespace {
                 .padding = Style::spaceMd * scale,
                 .configure =
                     [scale](Flex& card) {
-                      card.setRadius(Style::scaledRadiusMd(scale));
+                      card.setStyleRadius(Style::radiusMd, scale);
                       card.setFill(colorSpecFromRole(ColorRole::Surface));
                       card.clearBorder();
                     },
@@ -1433,23 +1447,6 @@ namespace {
     );
   }
 
-  std::string deviceListKey(const std::vector<AudioNode>& devices) {
-    std::string key;
-    for (const auto& device : devices) {
-      key += std::to_string(device.id);
-      key.push_back(':');
-      key += device.isDefault ? '1' : '0';
-      key.push_back(':');
-      key += device.available ? '1' : '0';
-      key.push_back(':');
-      key += device.name;
-      key.push_back(':');
-      key += device.description;
-      key.push_back('\n');
-    }
-    return key;
-  }
-
   std::string widestPercentLabel(float sliderMaxValue) {
     const std::size_t digits = std::to_string(static_cast<int>(std::round(std::max(0.0F, sliderMaxValue)))).size();
     return std::string(std::max<std::size_t>(1, digits), '8') + "%";
@@ -1462,7 +1459,10 @@ AudioTab::AudioTab(
     WaylandConnection* wayland, RenderContext* renderContext
 )
     : m_audio(audio), m_easyEffects(easyEffects), m_mpris(mpris), m_config(config), m_wayland(wayland),
-      m_renderContext(renderContext) {}
+      m_renderContext(renderContext) {
+  m_appIconColorizeConn =
+      shellAppIconColorizationChanged().connect([] { PanelManager::instance().requestUpdateOnly(); });
+}
 
 AudioTab::~AudioTab() = default;
 
@@ -1539,7 +1539,7 @@ void AudioTab::openDeviceMenu(DeviceVolumeCardState& card, const DeviceMenuModel
               },
           .parent =
               PopupSurfaceParent{
-                  .layerSurface = parentCtx->layerSurface,
+                  .attach = parentCtx->attach,
                   .output = parentCtx->output,
               },
           .pointerParentSurface = parentCtx->surface,
@@ -1627,7 +1627,7 @@ void AudioTab::openProgramRoutingMenu(Node* anchor, std::uint32_t programStreamI
               },
           .parent =
               PopupSurfaceParent{
-                  .layerSurface = parentCtx->layerSurface,
+                  .attach = parentCtx->attach,
                   .output = parentCtx->output,
               },
           .pointerParentSurface = parentCtx->surface,
@@ -1714,7 +1714,8 @@ std::unique_ptr<Flex> AudioTab::createDeviceVolumeCard(DeviceVolumeCardSpec card
               .minWidth = Style::controlHeightSm * scale,
               .minHeight = Style::controlHeightSm * scale,
               .padding = Style::spaceXs * scale,
-              .radius = Style::scaledRadiusMd(scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
               .onClick =
                   [this, state = &card.state, menu = card.deviceMenu] {
                     const bool wasOpen = m_deviceMenuPopup != nullptr && m_deviceMenuPopup->isOpen();
@@ -1783,7 +1784,8 @@ std::unique_ptr<Flex> AudioTab::createDeviceVolumeCard(DeviceVolumeCardSpec card
                   .minWidth = Style::controlHeightSm * scale,
                   .minHeight = Style::controlHeightSm * scale,
                   .padding = Style::spaceXs * scale,
-                  .radius = Style::scaledRadiusMd(scale),
+                  .styleRadius = Style::radiusMd,
+                  .styleRadiusScale = scale,
                   .onClick =
                       [this, toggleMute = card.toggleMute] {
                         if (m_audio == nullptr || !toggleMute) {
@@ -2292,11 +2294,15 @@ void AudioTab::syncProgramVolumeRows() {
     outputsById.emplace(s.id, &s);
   }
 
+  const auto tint = m_config != nullptr
+      ? effectiveShellAppIconColorizationTint(m_config->config().shell, m_config->config().audio.colorizeIcons)
+      : std::nullopt;
   for (Flex* node : m_programRows) {
     auto* row = static_cast<ProgramVolumeRow*>(node);
     if (row == nullptr) {
       continue;
     }
+    row->setIconColorization(tint);
     const auto it = outputsById.find(row->id());
     if (it == outputsById.end()) {
       continue;
@@ -2337,111 +2343,6 @@ void AudioTab::flushPendingProgramVolumes(bool) {
   m_programSinkDebounceTimer.stop();
   m_pendingProgramSinkId = 0;
   m_pendingProgramSinkVolume = -1.0F;
-}
-
-void AudioTab::rebuildLists(Renderer& renderer) {
-  uiAssertNotRendering("AudioTab::rebuildLists");
-  if (m_outputList == nullptr || m_inputList == nullptr || m_outputScroll == nullptr || m_inputScroll == nullptr) {
-    return;
-  }
-
-  const float outputWidth = m_outputScroll->contentViewportWidth();
-  const float inputWidth = m_inputScroll->contentViewportWidth();
-
-  if (outputWidth <= 0.0F || inputWidth <= 0.0F) {
-    return;
-  }
-
-  const float scale = contentScale();
-  if (m_audio == nullptr) {
-    if (outputWidth == m_lastOutputWidth
-        && inputWidth == m_lastInputWidth
-        && m_lastOutputListKey == "unavailable"
-        && m_lastInputListKey == "unavailable") {
-      return;
-    }
-    while (!m_outputList->children().empty()) {
-      m_outputList->removeChild(m_outputList->children().front().get());
-    }
-    while (!m_inputList->children().empty()) {
-      m_inputList->removeChild(m_inputList->children().front().get());
-    }
-    addEmptyState(
-        *m_outputList, i18n::tr("control-center.audio.unavailable-title"),
-        i18n::tr("control-center.audio.unavailable-body"), scale
-    );
-    addEmptyState(
-        *m_inputList, i18n::tr("control-center.audio.unavailable-title"),
-        i18n::tr("control-center.audio.unavailable-body"), scale
-    );
-    m_lastOutputWidth = outputWidth;
-    m_lastInputWidth = inputWidth;
-    m_lastOutputListKey = "unavailable";
-    m_lastInputListKey = "unavailable";
-    return;
-  }
-
-  const AudioState& state = m_audio->state();
-  const std::string nextOutputListKey = state.sinks.empty() ? "empty" : deviceListKey(state.sinks);
-  const std::string nextInputListKey = state.sources.empty() ? "empty" : deviceListKey(state.sources);
-
-  if (outputWidth == m_lastOutputWidth
-      && inputWidth == m_lastInputWidth
-      && nextOutputListKey == m_lastOutputListKey
-      && nextInputListKey == m_lastInputListKey) {
-    return;
-  }
-
-  while (!m_outputList->children().empty()) {
-    m_outputList->removeChild(m_outputList->children().front().get());
-  }
-  while (!m_inputList->children().empty()) {
-    m_inputList->removeChild(m_inputList->children().front().get());
-  }
-
-  if (state.sinks.empty()) {
-    addEmptyState(
-        *m_outputList, i18n::tr("control-center.audio.no-output-devices"),
-        i18n::tr("control-center.audio.no-output-devices-body"), scale
-    );
-  } else {
-    for (const auto& sink : sortedDevices(availableDevices(state.sinks, state.defaultSinkId))) {
-      auto row = std::make_unique<AudioDeviceRow>(scale, [this, id = sink.id] {
-        if (m_audio != nullptr) {
-          m_audio->setDefaultSink(id);
-        }
-        PanelManager::instance().refresh();
-      });
-      row->setDevice(sink);
-      m_outputList->addChild(std::move(row));
-    }
-  }
-
-  if (state.sources.empty()) {
-    addEmptyState(
-        *m_inputList, i18n::tr("control-center.audio.no-input-devices"),
-        i18n::tr("control-center.audio.no-input-devices-body"), scale
-    );
-  } else {
-    for (const auto& source : sortedDevices(availableDevices(state.sources, state.defaultSourceId))) {
-      auto row = std::make_unique<AudioDeviceRow>(scale, [this, id = source.id] {
-        if (m_audio != nullptr) {
-          m_audio->setDefaultSource(id);
-        }
-        PanelManager::instance().refresh();
-      });
-      row->setDevice(source);
-      m_inputList->addChild(std::move(row));
-    }
-  }
-
-  m_outputList->layout(renderer);
-  m_inputList->layout(renderer);
-
-  m_lastOutputWidth = outputWidth;
-  m_lastInputWidth = inputWidth;
-  m_lastOutputListKey = nextOutputListKey;
-  m_lastInputListKey = nextInputListKey;
 }
 
 void AudioTab::syncValueLabelWidths(Renderer& renderer) {

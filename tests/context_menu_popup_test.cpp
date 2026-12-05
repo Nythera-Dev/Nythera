@@ -64,8 +64,9 @@ public:
 
     std::vector<bool> submenuOpenedByKeyboard;
     const auto recordSubmenuOpen = [&](const ContextMenuControlEntry& entry, float) {
-      if (!entry.submenuEntries.empty())
+      if (!entry.submenuEntries.empty()) {
         submenuOpenedByKeyboard.push_back(popup.m_keyboardOpeningSubmenu);
+      }
     };
     control->setOnSubmenuOpen(recordSubmenuOpen);
     control->setOnRowHover(recordSubmenuOpen);
@@ -182,8 +183,8 @@ namespace {
     }
 
     void create() override {}
-    [[nodiscard]] float preferredWidth() const override { return 1.0F; }
-    [[nodiscard]] float preferredHeight() const override { return 1.0F; }
+    float preferredWidth() const override { return 1.0F; }
+    float preferredHeight() const override { return 1.0F; }
 
     void deferActivation() {
       ContextMenuPopupTestAccess::activate(m_popup, ContextMenuControlEntry{.id = 2, .label = "Delete"});
@@ -227,7 +228,7 @@ int main() {
   TEST_CHECK(context_menu_geometry::fitHeight(700.0F, 503.0F, 40.0F) == 463.0F);
   TEST_CHECK(context_menu_geometry::fitHeight(700.0F, 28.0F, 40.0F) == 1.0F);
 
-  WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+  WaylandConnection wayland;
   RenderContext renderContext;
 
   {

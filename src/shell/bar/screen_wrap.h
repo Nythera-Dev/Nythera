@@ -2,8 +2,8 @@
 
 #include "config/config_types.h"
 #include "render/core/screen_frame_geometry.h"
-#include "shell/bar/screen_wrap_geometry.h"
-#include "wayland/layer_surface.h"
+#include "shell/bar/wrap_layout.h"
+#include "shell/wayland/layer_surface.h"
 
 #include <array>
 #include <memory>

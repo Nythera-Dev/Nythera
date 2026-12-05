@@ -1,5 +1,7 @@
 #include "shell/bar/widgets/sysmon_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefinitionContext>& sysmonWidgetDefinition() {
   using nythera::bar::field;
   using Options = SysmonWidget::Options;
@@ -191,7 +193,6 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
                   },
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
                       .segmented = true,
                   },
           }),
@@ -199,22 +200,16 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .key = "show_cpu_cores",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
                       .visibleWhen = splitCpuCores,
                   },
           }),
           field<&Options::showValue>({
               .key = "show_value",
-              .presentation =
-                  settings::WidgetSettingPresentation{
-                      .group = "presentation",
-                  },
           }),
           field<&Options::showUnits>({
               .key = "label_show_units",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
                       .visibleWhen = showValue,
                   },
           }),
@@ -225,7 +220,6 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .step = 1.0,
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
                       .visibleWhen = showValue,
                   },
           }),
@@ -233,7 +227,7 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .key = "show_glyph",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
+                      .group = "content",
                   },
           }),
           field<&Options::glyph>({
@@ -242,7 +236,7 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .presentation =
                   settings::WidgetSettingPresentation{
                       .descriptionKey = "settings.widgets.settings.glyph.sysmon-description",
-                      .group = "presentation",
+                      .group = "content",
                       .visibleWhen = showGlyph,
                   },
           }),
@@ -250,7 +244,7 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .key = "custom_image",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
+                      .group = "content",
                       .visibleWhen = showGlyph,
                   },
           }),
@@ -258,7 +252,7 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .key = "custom_image_colorize",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
+                      .group = "content",
                       .visibleWhen = showGlyph,
                   },
           }),
@@ -266,36 +260,19 @@ const nythera::bar::WidgetDefinition<SysmonWidget::Options, SysmonWidgetDefiniti
               .key = "custom_label",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
+                      .group = "content",
                   },
           }),
-          field<&Options::glyphPosition>({
-              .key = "glyph_position",
-              .choices =
-                  {
-                      {
-                          .value = SysmonGlyphPosition::Before,
-                          .configValue = "before",
-                          .labelKey = "settings.widgets.options.before",
-                      },
-                      {
-                          .value = SysmonGlyphPosition::After,
-                          .configValue = "after",
-                          .labelKey = "settings.widgets.options.after",
-                      },
-                  },
-              .presentation =
-                  settings::WidgetSettingPresentation{
-                      .group = "presentation",
-                      .segmented = true,
-                      .visibleWhen = glyphPosition,
-                  },
-          }),
+          nythera::bar::glyphPositionField<Options>(
+              glyphPosition, "content", "settings.widgets.settings.glyph-position.sysmon-description"
+          ),
+          nythera::bar::peekField<Options>(glyphPosition, "content"),
+          nythera::bar::peekDelayField<Options>(glyphPosition, "content"),
           field<&Options::highlightColor>({
               .key = "highlight_color",
               .presentation =
                   settings::WidgetSettingPresentation{
-                      .group = "presentation",
+                      .group = "colors",
                   },
           }),
       },

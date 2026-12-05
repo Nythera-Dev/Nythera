@@ -49,7 +49,7 @@ class WorkspaceMapPanelTestAccess {
 public:
   static void checkSceneLayout() {
     i18n::Service::instance().init("en");
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel panel(platform);
     LayoutRenderer renderer;
@@ -163,7 +163,7 @@ public:
     TEST_CHECK(std::abs(secondScene->y() - firstScene->y() - firstScene->height() - Style::spaceXs) <= 1.0F);
   }
   static void checkPanAndCloseTargets() {
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel panel(platform);
     LayoutRenderer renderer;
@@ -181,12 +181,14 @@ public:
     TEST_CHECK(panel.m_pendingCloses.empty());
     int focused = 0, closed = 0;
     tile.area->setOnClick([&](const InputArea::PointerData&) {
-      if (!panel.m_pan.moved)
+      if (!panel.m_pan.moved) {
         ++focused;
+      }
     });
     tile.close->setOnClick([&](const InputArea::PointerData&) {
-      if (!panel.m_pan.moved)
+      if (!panel.m_pan.moved) {
         ++closed;
+      }
     });
     InputDispatcher input;
     input.setSceneRoot(panel.root());
@@ -227,7 +229,7 @@ public:
   }
   static void checkExpandedScale() {
     for (const bool portrait : {false, true}) {
-      WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+      WaylandConnection wayland;
       CompositorPlatform platform(wayland);
       WorkspaceMapPanel panel(platform, nullptr, true);
       LayoutRenderer renderer;
@@ -274,13 +276,14 @@ public:
       panel.layout(renderer, portrait ? 600 : 1100, portrait ? 1000 : 650);
       TEST_CHECK(panel.m_workspaces.front().tiles.front().frame.width == original.width);
       TEST_CHECK(panel.m_workspaces.front().tiles.front().frame.height == original.height);
-      if (!portrait)
+      if (!portrait) {
         TEST_CHECK(std::abs(panel.m_workspaces.front().outputOutline->height() - 142.0F) < 0.01F);
+      }
     }
   }
   static void checkBlankCanvasPanning() {
     for (const bool expanded : {false, true}) {
-      WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+      WaylandConnection wayland;
       CompositorPlatform platform(wayland);
       WorkspaceMapPanel panel(platform, nullptr, expanded);
       LayoutRenderer renderer;
@@ -308,7 +311,7 @@ public:
     }
   }
   static void checkSnapshotVisibilityAndLifetime() {
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel panel(platform);
     LayoutRenderer renderer;
@@ -352,7 +355,7 @@ public:
   }
   static void checkLivePreviewPolicy() {
     using namespace std::chrono_literals;
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel panel(platform);
     int refreshes = 0;
@@ -446,7 +449,7 @@ public:
     TEST_CHECK(!suspended && notifications == 2);
   }
   static void checkNativeHostCallbacks() {
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel panel(platform, nullptr, true);
     int closed = 0, refreshed = 0;
@@ -484,7 +487,7 @@ public:
     TEST_CHECK(setenv("NYTHERA_STATE_HOME", directory.c_str(), 1) == 0);
     {
       ConfigService config;
-      WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+      WaylandConnection wayland;
       CompositorPlatform platform(wayland);
       WorkspaceMapPanel panel(platform, &config);
       TEST_CHECK(panel.panelPlacement() == PanelPlacement::Attached);
@@ -552,7 +555,7 @@ public:
     TEST_CHECK(std::abs(tiles[0].frame.width / tiles[0].frame.height - 1374.0F / 1241.0F) < 0.001F);
   }
   static void checkPortraitWorkspaceDirection() {
-    WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+    WaylandConnection wayland;
     CompositorPlatform platform(wayland);
     WorkspaceMapPanel panel(platform);
     LayoutRenderer renderer;

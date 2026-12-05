@@ -49,7 +49,7 @@ require("nythera").apply_theme()'
   mkdir -p "$config_dir"
 
   if [ ! -f "$lua_config_file" ]; then
-    printf 'Warning: %s is missing; add the Nythera theme setup to your active Hyprland Lua configuration manually:\ndofile("%s").apply_theme()\n' "$lua_config_file" "$lua_output_file" >&2
+    printf 'Warning: %s is missing; add the Nythera theme setup to your active Hyprland Lua configuration manually:\nrequire("nythera").apply_theme()\n' "$lua_config_file" >&2
     return 1
   fi
 

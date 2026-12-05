@@ -2,6 +2,7 @@
 
 #include "config/config_service.h"
 #include "core/ui_phase.h"
+#include "shell/render/shell_render_styles.h"
 #include "ui/controls/screen_corner.h"
 #include "wayland/wayland_connection.h"
 

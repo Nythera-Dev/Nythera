@@ -4,18 +4,17 @@
 #include "core/log.h"
 #include "core/ui_phase.h"
 #include "dbus/tray/tray_service.h"
-#include "render/core/image_file_loader.h"
-#include "render/core/image_source_log.h"
+#include "render/animation/animation_manager.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "render/text/glyph_registry.h"
-#include "shell/panel/panel_manager.h"
 #include "shell/tray/tray_identifier.h"
 #include "shell/tray/tray_theme_path_index.h"
 #include "system/desktop_entry.h"
 #include "ui/app_icon_colorization.h"
 #include "ui/builders.h"
+#include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "util/string_utils.h"
@@ -94,71 +93,6 @@ namespace {
     };
   }
 
-  std::optional<LoadedImageFile>
-  loadSymbolicTrayIcon(const std::string& path, int targetSize, const Color& symbolicColor) {
-    auto loaded = loadImageFile(path, targetSize);
-    if (!loaded) {
-      kLog.debug(
-          "tray widget symbolic icon decode failed path={} error={}", ImageSourceLog::describe(path), loaded.error()
-      );
-      return std::nullopt;
-    }
-
-    auto toByte = [](float channel) -> std::uint8_t {
-      const float clamped = std::clamp(channel, 0.0F, 1.0F);
-      return static_cast<std::uint8_t>(std::lround(clamped * 255.0F));
-    };
-    const std::uint8_t rr = toByte(symbolicColor.r);
-    const std::uint8_t gg = toByte(symbolicColor.g);
-    const std::uint8_t bb = toByte(symbolicColor.b);
-
-    // Symbolic assets come in two broad forms:
-    // 1) Proper alpha-mask icons (transparent background), where source alpha
-    //    already defines the shape and luminance should be ignored.
-    // 2) Opaque monochrome bitmaps/SVG rasterizations, where luminance polarity
-    //    (light-on-dark vs dark-on-light) must be converted into alpha.
-    std::size_t transparentPixels = 0;
-    float lumSum = 0.0F;
-    float alphaWeight = 0.0F;
-    const std::size_t pixelCount = loaded->rgba.size() / 4U;
-    for (std::size_t i = 0; i + 3 < loaded->rgba.size(); i += 4) {
-      const std::uint8_t a = loaded->rgba[i + 3];
-      if (a <= 8) {
-        ++transparentPixels;
-        continue;
-      }
-      const float lum = (static_cast<float>(loaded->rgba[i]) * 0.299F
-                         + static_cast<float>(loaded->rgba[i + 1]) * 0.587F
-                         + static_cast<float>(loaded->rgba[i + 2]) * 0.114F)
-          / 255.0F;
-      const float w = static_cast<float>(a) / 255.0F;
-      lumSum += lum * w;
-      alphaWeight += w;
-    }
-
-    const float transparentRatio =
-        pixelCount == 0 ? 0.0F : static_cast<float>(transparentPixels) / static_cast<float>(pixelCount);
-    const bool useSourceAlphaMask = transparentRatio > 0.10F;
-    const float avgLum = alphaWeight > 0.0F ? lumSum / alphaWeight : 0.0F;
-    const bool invertLumaMask = avgLum > 0.5F;
-
-    for (std::size_t i = 0; i + 3 < loaded->rgba.size(); i += 4) {
-      const std::uint8_t a = loaded->rgba[i + 3];
-      if (a == 0) {
-        continue;
-      }
-      const float lum =
-          (loaded->rgba[i] * 0.299F + loaded->rgba[i + 1] * 0.587F + loaded->rgba[i + 2] * 0.114F) / 255.0F;
-      const float mask = useSourceAlphaMask ? 1.0F : (invertLumaMask ? (1.0F - lum) : lum);
-      loaded->rgba[i + 0] = rr;
-      loaded->rgba[i + 1] = gg;
-      loaded->rgba[i + 2] = bb;
-      loaded->rgba[i + 3] = static_cast<std::uint8_t>(std::lround(a * std::clamp(mask, 0.0F, 1.0F)));
-    }
-
-    return std::move(*loaded);
-  }
-
   bool isUniqueBusName(std::string_view value) { return !value.empty() && value.front() == ':'; }
 
 } // namespace
@@ -166,11 +100,14 @@ namespace {
 TrayWidget::TrayWidget(ConfigService& config, TrayService* tray, Options options)
     : m_config(config), m_tray(tray), m_hiddenItems(std::move(options.hiddenItems)),
       m_pinnedItems(std::move(options.pinnedItems)), m_hidePassive(options.hidePassive),
-      m_drawerMode(options.drawerMode), m_itemActivated(std::move(options.itemActivated)),
+      m_colorizeIcons(options.colorizeIcons), m_drawerMode(options.drawerMode), m_glyph(std::move(options.glyph)),
+      m_glyphPosition(options.glyphPosition), m_itemActivated(std::move(options.itemActivated)),
       m_barPosition(std::move(options.barPosition)), m_panelGridMode(options.panelGridMode),
       m_panelGridColumns(std::clamp<std::size_t>(options.panelGridColumns, 1U, 5U)),
       m_inlineEntryGap(std::max(0.0F, options.inlineEntryGap)), m_matchAdjacentSpacing(options.matchAdjacentSpacing),
-      m_customItemSize(options.customItemSize), m_forceAppIcons(options.forceAppIcons) {
+      m_customItemSize(options.customItemSize), m_iconOverrideBlacklist(std::move(options.iconOverrideBlacklist)),
+      m_iconType(options.iconType) {
+  setPeek(options.peek && !m_drawerMode && !m_panelGridMode, options.peekDelayMs);
   auto normalizeTokens = [](std::vector<std::string>& tokens) {
     std::vector<std::string> normalized;
     normalized.reserve(tokens.size());
@@ -196,22 +133,28 @@ TrayWidget::TrayWidget(ConfigService& config, TrayService* tray, Options options
 }
 
 std::string TrayWidget::resolveDesktopIconPath(const TrayItemInfo& item) {
-  std::vector<std::string> candidates;
-  tray::appendIdentifierVariants(candidates, item.itemName);
-  tray::appendIdentifierVariants(candidates, item.processName);
-  tray::appendIdentifierVariants(candidates, item.title);
-  tray::appendIdentifierVariants(candidates, item.busName);
-  tray::appendIdentifierVariants(candidates, item.id);
-  tray::appendIdentifierVariants(candidates, item.objectPath);
-  tray::appendIdentifierVariants(candidates, item.iconName);
-
   const float logicalSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
   const int rasterSize = std::max(32, static_cast<int>(std::round(logicalSize * 2.0F)));
 
-  for (const auto& candidate : candidates) {
+  for (const auto& candidate : tray::pinMatchCandidates(item)) {
     if (const auto it = m_appIcons.find(candidate); it != m_appIcons.end()) {
       if (const auto path = m_iconResolver.resolve(it->second, rasterSize); !path.empty()) {
         return path;
+      }
+    }
+  }
+  return {};
+}
+
+std::string TrayWidget::resolveSymbolicIconPath(const TrayItemInfo& item) {
+  const float logicalSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
+  const int rasterSize = std::max(32, static_cast<int>(std::round(logicalSize * 2.0F)));
+
+  for (const auto& candidate : tray::pinMatchCandidates(item)) {
+    if (const auto it = m_appIcons.find(candidate); it != m_appIcons.end()) {
+      if (const auto icon = m_iconResolver.resolveSymbolicPreferred(it->second, rasterSize);
+          icon.symbolic && !icon.path.empty()) {
+        return icon.path;
       }
     }
   }
@@ -227,8 +170,17 @@ float TrayWidget::resolvedInlineEntryGap() const {
   return m_inlineEntryGap + 2.0F * pad;
 }
 
+void TrayWidget::setColorizeIcons(bool enabled) {
+  if (m_colorizeIcons == enabled) {
+    return;
+  }
+  m_colorizeIcons = enabled;
+  m_appIconColorizeDirty = true;
+  requestUpdate();
+}
+
 std::optional<ColorSpec> TrayWidget::currentAppIconColorizeTint() const {
-  return effectiveShellAppIconColorizationTint(m_config.config().shell);
+  return effectiveShellAppIconColorizationTint(m_config.config().shell, m_colorizeIcons);
 }
 
 void TrayWidget::refreshAppIconColorization(Renderer& renderer) {
@@ -261,27 +213,27 @@ void TrayWidget::create() {
       }
   );
 
-  setRoot(std::move(container));
+  if (peekEnabled()) {
+    auto area = ui::inputArea({});
+    area->setAcceptedButtons(0);
+    area->addChild(
+        ui::glyph({
+            .out = &m_peekGlyph,
+            .glyph = std::string(resolvedGlyph()),
+            .glyphSize = Style::baseGlyphSize * m_contentScale,
+            .color = widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)),
+        })
+    );
+    area->addChild(std::move(container));
+    setRoot(std::move(area));
+  } else {
+    setRoot(std::move(container));
+  }
 }
 
 void TrayWidget::doLayout(Renderer& renderer, float containerWidth, float containerHeight) {
   if (m_container == nullptr) {
     return;
-  }
-  if (m_drawerMode && m_drawerChevron != nullptr && m_drawerTrigger != nullptr) {
-    const bool panelOpen = PanelManager::instance().isOpenPanel("tray-drawer");
-    const std::string_view glyphName = drawerChevronGlyph(panelOpen);
-    if (m_drawerChevronGlyph != glyphName) {
-      m_drawerChevronGlyph = glyphName;
-      m_drawerChevron->setGlyph(glyphName);
-      m_drawerChevron->setGlyphSize(m_drawerTrigger->width());
-      m_drawerChevron->measure(renderer);
-      m_drawerChevron->setPosition(
-          std::round((m_drawerTrigger->width() - m_drawerChevron->width()) * 0.5F),
-          std::round((m_drawerTrigger->height() - m_drawerChevron->height()) * 0.5F)
-      );
-      requestRedraw();
-    }
   }
   if (m_panelGridMode) {
     syncState(renderer);
@@ -315,6 +267,22 @@ void TrayWidget::doLayout(Renderer& renderer, float containerWidth, float contai
 
   m_container->setGap(resolvedInlineEntryGap());
   m_container->layout(renderer);
+  if (m_peekGlyph != nullptr) {
+    m_peekGlyph->setGlyph(resolvedGlyph());
+    m_peekGlyph->setGlyphSize(m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale);
+    m_peekGlyph->setColor(widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)));
+    m_peekGlyph->measure(renderer);
+    m_peekGlyph->setVisible(m_container->visible());
+    root()->setVisible(m_container->visible());
+    layoutGlyphValue({
+        .glyph = m_peekGlyph,
+        .value = m_container,
+        .glyphPosition = m_glyphPosition,
+        .vertical = m_isVertical,
+        .horizontalGap = resolvedInlineEntryGap(),
+        .verticalGap = resolvedInlineEntryGap(),
+    });
+  }
   layoutHoverOverlays();
 }
 
@@ -450,6 +418,10 @@ void TrayWidget::rebuild(Renderer& renderer) {
     }
   }
   m_itemAreas.clear();
+  std::unique_ptr<Node> reusableTrigger;
+  if (m_drawerTrigger != nullptr && m_drawerTrigger->parent() != nullptr) {
+    reusableTrigger = m_drawerTrigger->parent()->removeChild(m_drawerTrigger);
+  }
 
   while (!m_container->children().empty()) {
     m_container->removeChild(m_container->children().back().get());
@@ -478,7 +450,8 @@ void TrayWidget::rebuild(Renderer& renderer) {
         },
     });
 
-    if (m_hoverOverlayParent != nullptr) {
+    // Peek clips item highlights together with the icons.
+    if (m_hoverOverlayParent != nullptr && !peekEnabled()) {
       m_hoverOverlayParent->addChild(std::move(hoverBox));
       m_hoverOverlays.push_back({.area = &area, .box = hoverBoxPtr, .padding = padding});
     } else {
@@ -488,8 +461,9 @@ void TrayWidget::rebuild(Renderer& renderer) {
 
     auto progress = std::make_shared<float>(area.hovered() ? 1.0F : 0.0F);
     area.setOnEnter([this, hoverBoxPtr, progress](const InputArea::PointerData&) {
-      if (m_animations == nullptr)
+      if (m_animations == nullptr) {
         return;
+      }
       m_animations->cancelForOwner(hoverBoxPtr);
       const ColorSpec fill = widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
       m_animations->animate(
@@ -508,8 +482,9 @@ void TrayWidget::rebuild(Renderer& renderer) {
     });
 
     area.setOnLeave([this, hoverBoxPtr, progress] {
-      if (m_animations == nullptr)
+      if (m_animations == nullptr) {
         return;
+      }
       m_animations->cancelForOwner(hoverBoxPtr);
       const ColorSpec fill = widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
       m_animations->animate(
@@ -528,10 +503,9 @@ void TrayWidget::rebuild(Renderer& renderer) {
     });
   };
 
+  std::unique_ptr<Node> triggerArea;
   if (m_drawerMode) {
     m_drawerTrigger = nullptr;
-    m_drawerChevron = nullptr;
-    m_drawerChevronGlyph.clear();
     bool hasDrawerItems = false;
     for (const auto& item : m_items) {
       if ((m_hidePassive && tray::isPassiveStatus(item)) || isHiddenItem(item) || isPinnedItem(item)) {
@@ -542,11 +516,22 @@ void TrayWidget::rebuild(Renderer& renderer) {
     }
     if (hasDrawerItems) {
       const float itemSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
-      auto triggerArea = ui::inputArea({});
-      auto* triggerPtr = triggerArea.get();
+      // Keep the trigger's InputArea across rebuilds so hover and press capture survive icon updates.
+      InputArea* triggerPtr = nullptr;
+      if (reusableTrigger != nullptr) {
+        triggerArea = std::move(reusableTrigger);
+        triggerPtr = static_cast<InputArea*>(triggerArea.get());
+        while (!triggerPtr->children().empty()) {
+          triggerPtr->removeChild(triggerPtr->children().back().get());
+        }
+      } else {
+        auto fresh = ui::inputArea({});
+        triggerPtr = fresh.get();
+        triggerArea = std::move(fresh);
+      }
       m_drawerTrigger = triggerPtr;
-      triggerArea->setSize(itemSize, itemSize);
-      triggerArea->setOnClick([this, triggerPtr](const InputArea::PointerData& data) {
+      triggerPtr->setSize(itemSize, itemSize);
+      triggerPtr->setOnClick([this, triggerPtr](const InputArea::PointerData& data) {
         if (data.button == BTN_LEFT) {
           float ax = 0.0F;
           float ay = 0.0F;
@@ -565,13 +550,11 @@ void TrayWidget::rebuild(Renderer& renderer) {
           } else if (m_barPosition == "right") {
             anchorX -= triggerPtr->width() * 0.5F + Style::spaceXs * m_contentScale;
           }
-          requestPanelToggle("tray-drawer", {}, anchorX, anchorY);
+          requestPanelToggle("tray-drawer", configName(), anchorX, anchorY);
         }
       });
-      const bool panelOpen = PanelManager::instance().isOpenPanel("tray-drawer");
-      m_drawerChevronGlyph = drawerChevronGlyph(panelOpen);
       auto glyph = ui::glyph({
-          .glyph = m_drawerChevronGlyph,
+          .glyph = std::string(resolvedGlyph()),
           .glyphSize = itemSize,
           .color = widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)),
       });
@@ -579,12 +562,27 @@ void TrayWidget::rebuild(Renderer& renderer) {
       glyph->setPosition(
           std::round((itemSize - glyph->width()) * 0.5F), std::round((itemSize - glyph->height()) * 0.5F)
       );
-      m_drawerChevron = glyph.get();
       triggerArea->addChild(std::move(glyph));
-      attachHover(*triggerArea, itemSize);
-      m_container->addChild(std::move(triggerArea));
+      attachHover(*triggerPtr, itemSize);
+      if (m_glyphPosition == GlyphPosition::Before) {
+        m_container->addChild(std::move(triggerArea));
+      }
     }
   }
+
+  // A file icon still loading counts as shown; if its decode fails, the next rebuild settles it as Failed right away
+  // and falls back to the pixmap or glyph.
+  const auto rebuildOnFailedLoad = [this](Image& image) {
+    image.setAsyncReadyCallback([this, imagePtr = &image] {
+      if (imagePtr->loadState() == ImageLoadState::Failed) {
+        m_rebuildPending = true;
+        if (root() != nullptr) {
+          root()->markLayoutDirty();
+        }
+      }
+      requestRedraw();
+    });
+  };
 
   Flex* gridRow = nullptr;
   std::size_t gridCol = 0;
@@ -601,7 +599,7 @@ void TrayWidget::rebuild(Renderer& renderer) {
     const std::string iconPath = resolveIconPath(item);
     const float itemSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
     const float iconSize = itemSize;
-    const int iconRequestSize = std::max(32, static_cast<int>(std::round(iconSize * 2.0F)));
+    const int iconResolveSize = std::max(32, static_cast<int>(std::round(iconSize * 2.0F)));
 
     std::unique_ptr<Node> iconNode;
     float iconW = iconSize;
@@ -618,23 +616,23 @@ void TrayWidget::rebuild(Renderer& renderer) {
       if (!symbolicPath && appIconTint.has_value()) {
         image->setAppIconColorization(appIconTint);
       }
-      bool loadedFromFile = false;
       const Color symbolicColor = resolveColorSpec(widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)));
-      if (symbolicPath && isSvgPath(iconPath)) {
-        if (auto symbolic = loadSymbolicTrayIcon(iconPath, iconRequestSize, symbolicColor)) {
-          loadedFromFile = image->setSourceRaw(
-              renderer, symbolic->rgba.data(), symbolic->rgba.size(), symbolic->width, symbolic->height, 0,
-              PixmapFormat::RGBA, true
-          );
-        }
-      }
-      if (!loadedFromFile) {
-        loadedFromFile = image->setSourceFile(renderer, iconPath, iconRequestSize, true);
-      }
+      const bool symbolicSvg = symbolicPath && isSvgPath(iconPath);
+      image->setSourceFile(
+          renderer, iconPath,
+          {
+              .targetSize = static_cast<int>(std::round(iconSize)),
+              .mipmap = true,
+              .symbolicColor = symbolicSvg ? std::optional<Color>(symbolicColor) : std::nullopt,
+          }
+      );
 
-      if (loadedFromFile) {
-        if (symbolicPath && !isSvgPath(iconPath)) {
+      if (image->loadState() != ImageLoadState::Failed) {
+        if (symbolicPath && !symbolicSvg) {
           image->setTint(symbolicColor);
+        }
+        if (image->loadState() == ImageLoadState::Loading) {
+          rebuildOnFailedLoad(*image);
         }
         iconW = iconSize;
         iconH = iconSize;
@@ -686,7 +684,7 @@ void TrayWidget::rebuild(Renderer& renderer) {
     float overlayW = iconSize;
     float overlayH = iconSize;
     if (!item.needsAttention) {
-      auto resolveOverlayPath = [this, &item, iconRequestSize](const std::string& overlayName) -> std::string {
+      auto resolveOverlayPath = [this, &item, iconResolveSize](const std::string& overlayName) -> std::string {
         if (overlayName.empty()) {
           return {};
         }
@@ -694,15 +692,15 @@ void TrayWidget::rebuild(Renderer& renderer) {
             !themed.empty()) {
           return themed;
         }
-        if (const auto direct = m_iconResolver.resolve(overlayName, iconRequestSize); !direct.empty()) {
+        if (const auto direct = m_iconResolver.resolve(overlayName, iconResolveSize); !direct.empty()) {
           return direct;
         }
         if (const auto it = m_appIcons.find(overlayName); it != m_appIcons.end()) {
-          return m_iconResolver.resolve(it->second, iconRequestSize);
+          return m_iconResolver.resolve(it->second, iconResolveSize);
         }
         const std::string lower = StringUtils::toLower(overlayName);
         if (const auto it = m_appIcons.find(lower); it != m_appIcons.end()) {
-          return m_iconResolver.resolve(it->second, iconRequestSize);
+          return m_iconResolver.resolve(it->second, iconResolveSize);
         }
         return {};
       };
@@ -714,7 +712,13 @@ void TrayWidget::rebuild(Renderer& renderer) {
             .width = iconSize,
             .height = iconSize,
         });
-        if (overlayImage->setSourceFile(renderer, overlayPath, iconRequestSize, true)) {
+        overlayImage->setSourceFile(
+            renderer, overlayPath, {.targetSize = static_cast<int>(std::round(iconSize)), .mipmap = true}
+        );
+        if (overlayImage->loadState() != ImageLoadState::Failed) {
+          if (overlayImage->loadState() == ImageLoadState::Loading) {
+            rebuildOnFailedLoad(*overlayImage);
+          }
           overlayW = iconSize;
           overlayH = iconSize;
           m_loadedImages.push_back(overlayImage.get());
@@ -792,13 +796,29 @@ void TrayWidget::rebuild(Renderer& renderer) {
       }
       const auto [x, y] = trayPointerCoords(*areaPtr, data);
       if (data.button == BTN_LEFT) {
-        (void)m_tray->activateItem(itemId, x, y);
+        // Items without Activate (e.g. libayatana-appindicator) answer UnknownMethod and only
+        // offer a menu, so open it. Close the drawer only after the reply, because the menu
+        // anchors to the surface under the pointer.
+        if (m_tray->itemUsesDBusMenu(itemId)) {
+          auto onReply = [tray = m_tray, itemId, itemActivated = m_itemActivated](bool unknownMethod) {
+            if (unknownMethod) {
+              tray->requestMenuToggle(itemId);
+            } else if (itemActivated) {
+              itemActivated();
+            }
+          };
+          if (m_tray->activateItem(itemId, x, y, std::move(onReply))) {
+            return;
+          }
+        } else {
+          (void)m_tray->activateItem(itemId, x, y);
+        }
         if (m_itemActivated) {
           m_itemActivated();
         }
       } else if (data.button == BTN_RIGHT) {
         if (m_tray->itemUsesDBusMenu(itemId)) {
-          m_tray->requestMenuToggle(itemId, m_contentScale);
+          m_tray->requestMenuToggle(itemId);
         } else {
           (void)m_tray->openContextMenu(itemId, x, y);
         }
@@ -838,60 +858,60 @@ void TrayWidget::rebuild(Renderer& renderer) {
     }
   }
 
+  if (triggerArea != nullptr) {
+    m_container->addChild(std::move(triggerArea));
+  }
+
   m_container->setVisible(!m_container->children().empty());
 }
 
-std::string_view TrayWidget::drawerChevronGlyph(bool panelOpen) const {
-  if (m_barPosition == "bottom") {
-    return panelOpen ? "chevron-down" : "chevron-up";
+std::string_view TrayWidget::resolvedGlyph() const {
+  if (!m_glyph.empty()) {
+    return m_glyph;
   }
-  if (m_barPosition == "left") {
-    return panelOpen ? "chevron-left" : "chevron-right";
+  if (m_drawerMode) {
+    if (m_barPosition == "bottom") {
+      return "chevron-up";
+    }
+    if (m_barPosition == "left") {
+      return "chevron-right";
+    }
+    if (m_barPosition == "right") {
+      return "chevron-left";
+    }
+    return "chevron-down";
   }
-  if (m_barPosition == "right") {
-    return panelOpen ? "chevron-right" : "chevron-left";
+  if (m_isVertical) {
+    return m_glyphPosition == GlyphPosition::After ? "chevron-up" : "chevron-down";
   }
-  return panelOpen ? "chevron-up" : "chevron-down";
+  return m_glyphPosition == GlyphPosition::After ? "chevron-left" : "chevron-right";
 }
 
 bool TrayWidget::isHiddenItem(const TrayItemInfo& item) const {
   if (m_hiddenItems.empty()) {
     return false;
   }
-
-  std::vector<std::string> candidates;
-  auto appendVariants = [&candidates](std::string_view text) {
-    for (const auto& variant : identifierVariants(text)) {
-      if (!std::ranges::contains(candidates, variant)) {
-        candidates.push_back(variant);
-      }
-    }
-  };
-
-  appendVariants(item.id);
-  appendVariants(item.busName);
-  appendVariants(item.objectPath);
-  appendVariants(item.itemName);
-  appendVariants(item.processName);
-  appendVariants(item.title);
-  appendVariants(item.iconName);
-  appendVariants(item.attentionIconName);
-
-  for (const auto& needle : m_hiddenItems) {
-    if (std::ranges::contains(candidates, needle)) {
-      return true;
-    }
-  }
-
-  return false;
+  return std::ranges::any_of(m_hiddenItems, [&](const auto& needle) {
+    return tray::hiddenTokenMatchesItem(needle, item);
+  });
 }
 
 bool TrayWidget::isPinnedItem(const TrayItemInfo& item) const {
   if (m_pinnedItems.empty()) {
     return false;
   }
+  return std::ranges::any_of(m_pinnedItems, [&](const auto& needle) {
+    return tray::pinnedTokenMatchesItem(needle, item);
+  });
+}
 
-  return std::ranges::any_of(m_pinnedItems, [&](const auto& needle) { return tray::tokenMatchesItem(needle, item); });
+bool TrayWidget::isIconOverrideBlacklisted(const TrayItemInfo& item) const {
+  if (m_iconOverrideBlacklist.empty()) {
+    return false;
+  }
+  return std::ranges::any_of(m_iconOverrideBlacklist, [&](const auto& needle) {
+    return tray::hiddenTokenMatchesItem(needle, item);
+  });
 }
 
 void TrayWidget::buildDesktopIconIndex() {
@@ -915,9 +935,16 @@ void TrayWidget::buildDesktopIconIndex() {
 }
 
 std::string TrayWidget::resolveIconPath(const TrayItemInfo& item) {
-  if (m_forceAppIcons) {
-    if (const auto desktopIcon = resolveDesktopIconPath(item); !desktopIcon.empty()) {
-      return desktopIcon;
+  if (!isIconOverrideBlacklisted(item)) {
+    if (m_iconType == TrayIconType::Desktop) {
+      if (const auto desktopIcon = resolveDesktopIconPath(item); !desktopIcon.empty()) {
+        return desktopIcon;
+      }
+    }
+    if (m_iconType == TrayIconType::Symbolic) {
+      if (const auto symbolicIcon = resolveSymbolicIconPath(item); !symbolicIcon.empty()) {
+        return symbolicIcon;
+      }
     }
   }
 
@@ -952,7 +979,7 @@ std::string TrayWidget::resolveIconPath(const TrayItemInfo& item) {
 
   const float logicalSize = m_customItemSize.value_or(Style::baseGlyphSize) * m_contentScale;
   const int iconSize = std::max(1, static_cast<int>(std::round(logicalSize)));
-  // Match the on-screen request size used when the icon is loaded (see rebuild).
+  // Same raster theme size as the overlay lookup in rebuild.
   const int rasterSize = std::max(32, static_cast<int>(std::round(logicalSize * 2.0F)));
   auto resolveThemed = [this, iconSize, rasterSize](const std::string& name) {
     if (const auto vector = m_iconResolver.resolveStatusVector(name, iconSize); !vector.empty()) {

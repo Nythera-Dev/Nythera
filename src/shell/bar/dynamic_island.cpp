@@ -84,12 +84,14 @@ DynamicIsland::~DynamicIsland() {
   syncSpectrum(false);
   while (const auto* entry = m_noticeQueue.front()) {
     const auto n = entry->notice;
-    if (m_services.notifications && n.timeout != 0)
+    if (m_services.notifications && n.timeout != 0) {
       m_services.notifications->resumeExpiry(n.id, std::max(1, n.timeout));
+    }
     m_noticeQueue.erase(n.id);
   }
-  if (auto* panels = PanelManager::current(); panels && panels->isDynamicIslandPanel(m_output, m_config.name))
+  if (auto* panels = PanelManager::current(); panels && panels->isDynamicIslandPanel(m_output, m_config.name)) {
     panels->closePanel(false);
+  }
 }
 
 std::string_view DynamicIsland::nativeToolContext(IslandEvent kind) {
@@ -142,32 +144,35 @@ void DynamicIsland::build() {
   m_visualizer = static_cast<AudioVisualizer*>(m_content->addChild(std::make_unique<AudioVisualizer>()));
   m_visualizer->setHitTestVisible(false);
   m_progress = static_cast<ProgressBar*>(m_content->addChild(std::make_unique<ProgressBar>()));
-  for (auto& action : m_actions)
+  for (auto& action : m_actions) {
     action = static_cast<Button*>(m_content->addChild(ui::button({.variant = ButtonVariant::Ghost})));
+  }
   m_dispatcher.setSceneRoot(m_root.get());
   m_surface.setSceneRoot(m_root.get());
   syncClockTimer();
 }
 
 bool DynamicIsland::feedback(const OsdContent& content) {
-  if (!m_visible)
+  if (!m_visible) {
     return false;
+  }
   IslandEvent kind;
-  if ((content.kind == OsdKind::Volume || content.kind == OsdKind::Microphone) && m_config.dynamicVolume)
+  if ((content.kind == OsdKind::Volume || content.kind == OsdKind::Microphone) && m_config.dynamicVolume) {
     kind = IslandEvent::Volume;
-  else if (content.kind == OsdKind::Brightness && m_config.dynamicBrightness)
+  } else if (content.kind == OsdKind::Brightness && m_config.dynamicBrightness) {
     kind = IslandEvent::Brightness;
-  else if (content.kind == OsdKind::Media && m_config.dynamicMedia)
+  } else if (content.kind == OsdKind::Media && m_config.dynamicMedia) {
     kind = IslandEvent::Media;
-  else if (content.kind == OsdKind::Privacy && m_config.dynamicPrivacy)
+  } else if (content.kind == OsdKind::Privacy && m_config.dynamicPrivacy) {
     kind = IslandEvent::Privacy;
-  else if (
+  } else if (
       (content.kind == OsdKind::Wifi || content.kind == OsdKind::Bluetooth || content.kind == OsdKind::PowerProfile)
       && m_config.dynamicDevices
-  )
+  ) {
     kind = IslandEvent::Device;
-  else
+  } else {
     return false;
+  }
   m_feedback[static_cast<unsigned>(kind)] = content;
   m_state.push(kind, nowMs(), m_config.dynamicDwellMs);
   m_surface.requestUpdate();
@@ -178,19 +183,22 @@ void DynamicIsland::syncNoticeQueue() {
   const auto stamp = nowMs();
   const bool displayed = m_state.resolve(stamp) == IslandEvent::Notification;
   if (auto expired = m_noticeQueue.advance(stamp, displayed, m_hovered || m_nativeOwned || !m_visible)) {
-    if (m_services.notifications && expired->timeout != 0)
+    if (m_services.notifications && expired->timeout != 0) {
       m_services.notifications->resumeExpiry(expired->id, 1);
+    }
   }
   // DND discards queued Respect notices, but never bypass notices. Release
   // the manager expiry ownership instead of leaving paused notifications behind.
   while (const auto* entry = m_noticeQueue.front()) {
     if (!m_services.notifications
         || !m_services.notifications->doNotDisturb()
-        || entry->notice.dndPolicy != NotificationDndPolicy::Respect)
+        || entry->notice.dndPolicy != NotificationDndPolicy::Respect) {
       break;
+    }
     const auto n = entry->notice;
-    if (n.timeout != 0)
+    if (n.timeout != 0) {
       m_services.notifications->resumeExpiry(n.id, std::max(1, n.timeout));
+    }
     m_noticeQueue.erase(n.id);
   }
   if (const auto* entry = m_noticeQueue.front()) {
@@ -203,11 +211,12 @@ void DynamicIsland::syncNoticeQueue() {
 }
 
 void DynamicIsland::syncSpectrum(bool enabled) {
-  if (!m_services.audioSpectrum)
+  if (!m_services.audioSpectrum) {
     return;
-  if (enabled && !m_spectrumListener)
+  }
+  if (enabled && !m_spectrumListener) {
     m_spectrumListener = m_services.audioSpectrum->addChangeListener(16, [this] { m_surface.requestUpdate(); });
-  else if (!enabled && m_spectrumListener) {
+  } else if (!enabled && m_spectrumListener) {
     m_services.audioSpectrum->removeChangeListener(m_spectrumListener);
     m_spectrumListener = 0;
     m_spectrumTick = 0;
@@ -217,8 +226,9 @@ void DynamicIsland::syncSpectrum(bool enabled) {
 void DynamicIsland::refreshPrivacyFilters() {
   const auto& privacy = m_services.config.config().shell.privacy;
   const std::array<std::string, 3> patterns{privacy.micFilterRegex, privacy.camFilterRegex, privacy.screenFilterRegex};
-  if (patterns == m_privacyPatterns)
+  if (patterns == m_privacyPatterns) {
     return;
+  }
   m_privacyPatterns = patterns;
   m_privacyFilters[0].update("shell.privacy.mic_filter_regex", patterns[0]);
   m_privacyFilters[1].update("shell.privacy.cam_filter_regex", patterns[1]);
@@ -229,8 +239,9 @@ void DynamicIsland::refreshPrivacyFilters() {
 void DynamicIsland::syncIndicators(Renderer& renderer) {
   std::string text;
   auto append = [&](const std::string& value) {
-    if (!text.empty())
+    if (!text.empty()) {
       text += m_vertical ? "\n" : " · ";
+    }
     text += value;
   };
   if (m_config.dynamicActivityIndicators) {
@@ -238,21 +249,26 @@ void DynamicIsland::syncIndicators(Renderer& renderer) {
         && m_config.dynamicTimers
         && m_services.activities->timerTarget == m_output
         && m_services.activities->timerEnd
-        && m_event != IslandEvent::Timer)
+        && m_event != IslandEvent::Timer) {
       append(m_services.activities->countdown());
+    }
     if (m_services.audio) {
       std::array<bool, 3> active{};
       for (const auto& capture : m_services.audio->privacyState().captures) {
         const auto i = static_cast<unsigned>(capture.kind);
-        if (i < active.size() && !m_privacyFilters[i].matches(capture.appName))
+        if (i < active.size() && !m_privacyFilters[i].matches(capture.appName)) {
           active[i] = true;
+        }
       }
-      if (active[0])
+      if (active[0]) {
         append("MIC");
-      if (active[1])
+      }
+      if (active[1]) {
         append("CAM");
-      if (active[2])
+      }
+      if (active[2]) {
         append("SHARE");
+      }
     }
   }
   m_activityLabel->setText(text);
@@ -272,13 +288,17 @@ void DynamicIsland::syncIndicators(Renderer& renderer) {
 
 void DynamicIsland::resolve() {
   syncNoticeQueue();
-  if (m_services.notifications && m_services.notifications->doNotDisturb())
-    for (auto kind : {IslandEvent::Notification, IslandEvent::Call})
-      if (m_notices[kind == IslandEvent::Call ? 1 : 0].dndPolicy == NotificationDndPolicy::Respect)
+  if (m_services.notifications && m_services.notifications->doNotDisturb()) {
+    for (auto kind : {IslandEvent::Notification, IslandEvent::Call}) {
+      if (m_notices[kind == IslandEvent::Call ? 1 : 0].dndPolicy == NotificationDndPolicy::Respect) {
         m_state.clear(kind);
+      }
+    }
+  }
   auto kind = m_state.resolve(nowMs(), m_nativeOwned ? m_event : IslandEvent::Resting);
-  if (kind == IslandEvent::Media && (!m_services.mpris || !m_services.mpris->activePlayer()))
+  if (kind == IslandEvent::Media && (!m_services.mpris || !m_services.mpris->activePlayer())) {
     kind = IslandEvent::Resting;
+  }
   if (kind != m_event || !m_initialized) {
     m_event = kind;
     changeContent(kind);
@@ -321,19 +341,23 @@ void DynamicIsland::resolve() {
   const auto* notice = m_noticeQueue.front();
   const auto timeout =
       kind == IslandEvent::Notification && notice ? (m_nativeOwned || m_hovered ? 250 : notice->remaining) : remaining;
-  if (kind != IslandEvent::Resting && timeout > 0)
+  if (kind != IslandEvent::Resting && timeout > 0) {
     m_expiryTimer.start(std::chrono::milliseconds(timeout + 1), [this] { m_surface.requestUpdate(); });
+  }
 }
 void DynamicIsland::changeContent(IslandEvent kind) {
-  if (!m_initialized)
+  if (!m_initialized) {
     m_displayEvent = kind;
+  }
   // layout() stages the compact content fade; native panels keep their own reveal.
 }
 void DynamicIsland::prepare(Renderer& renderer, bool update) {
-  if (!m_root)
+  if (!m_root) {
     build();
-  if (update || !m_initialized)
+  }
+  if (update || !m_initialized) {
     resolve();
+  }
   geometry();
   layout(renderer);
 }
@@ -401,15 +425,16 @@ void DynamicIsland::geometry() {
       static_cast<int>(std::ceil(m_height)), CornerShapes{}, RectInsets{}, radii
   );
   m_surface.setInputRegion(m_visible ? neckRegion : std::vector<InputRect>{});
-  if (m_wrap || !m_config.compositorBlur || !m_visible)
-    m_surface.clearBlurRegion();
-  else {
+  if (m_wrap || !m_config.compositorBlur || !m_visible) {
+    m_surface.releaseBlurEffect();
+  } else {
     auto blur = neckRegion;
-    if (m_wrap)
+    if (m_wrap) {
       blur = m_wrap->blurRegion(
           {static_cast<int>(m_originX + clipX), static_cast<int>(m_originY + clipY), static_cast<int>(clipW),
            static_cast<int>(clipH)}
       );
+    }
     if (joined && m_nativeBackdrop[2] > 0) {
       const int left = static_cast<int>(m_nativeBackdrop[0] - m_originX);
       const int top = static_cast<int>(m_nativeBackdrop[1] - m_originY);
@@ -423,14 +448,18 @@ void DynamicIsland::geometry() {
           outside.push_back(r);
           continue;
         }
-        if (r.y < y0)
+        if (r.y < y0) {
           outside.push_back({r.x, r.y, r.width, y0 - r.y});
-        if (y1 < r.y + r.height)
+        }
+        if (y1 < r.y + r.height) {
           outside.push_back({r.x, y1, r.width, r.y + r.height - y1});
-        if (r.x < x0)
+        }
+        if (r.x < x0) {
           outside.push_back({r.x, y0, x0 - r.x, y1 - y0});
-        if (x1 < r.x + r.width)
+        }
+        if (x1 < r.x + r.width) {
           outside.push_back({x1, y0, r.x + r.width - x1, y1 - y0});
+        }
       }
       blur = std::move(outside);
     }
@@ -450,10 +479,12 @@ std::string DynamicIsland::contentTitle(IslandEvent kind) const {
       : kind == IslandEvent::TimerFinished                  ? "Timer finished"
       : kind == IslandEvent::Alarm                          ? "Alarm"
                                                             : feedback.value;
-  if (m_vertical && kind == IslandEvent::Resting)
+  if (m_vertical && kind == IslandEvent::Resting) {
     std::ranges::replace(title, ':', '\n');
-  if (kind == IslandEvent::Call && m_notices[1].category == "call.ongoing")
+  }
+  if (kind == IslandEvent::Call && m_notices[1].category == "call.ongoing") {
     title = "In call · " + title;
+  }
   return title;
 }
 
@@ -465,12 +496,15 @@ void DynamicIsland::layout(Renderer& renderer) {
       wanted == IslandEvent::Media || wanted == IslandEvent::Notification || wanted == IslandEvent::Call;
   std::string signature = std::to_string(static_cast<int>(wanted)) + (descriptive ? desiredTitle : "");
   if (wanted == IslandEvent::Notification && m_services.notifications != nullptr) {
-    if (const auto wantedHints = m_services.notifications->presentationHints(m_notices[0].id))
+    if (const auto wantedHints = m_services.notifications->presentationHints(m_notices[0].id)) {
       signature += '\n' + wantedHints->titleGlyph + ':' + wantedHints->titleGlyphTone;
+    }
   }
-  if (wanted == IslandEvent::Media && m_services.mpris)
-    if (const auto player = m_services.mpris->activePlayer())
+  if (wanted == IslandEvent::Media && m_services.mpris) {
+    if (const auto player = m_services.mpris->activePlayer()) {
       signature += mpris::effectiveArtUrl(*player);
+    }
+  }
   if (m_contentSignature.empty() || m_nativeProgress > 0) {
     m_contentSignature = signature;
     m_displayEvent = wanted;
@@ -502,8 +536,9 @@ void DynamicIsland::layout(Renderer& renderer) {
     );
   }
   m_content->setOpacity(m_contentOpacity * (1 - m_nativeProgress));
-  if (m_fadingOut)
+  if (m_fadingOut) {
     return;
+  }
 
   const auto kind = m_displayEvent;
   const auto player = m_services.mpris ? m_services.mpris->activePlayer() : std::nullopt;
@@ -570,13 +605,15 @@ void DynamicIsland::layout(Renderer& renderer) {
       m_glyph->setVisible(false);
     }
   }
-  for (auto* action : m_actions)
+  for (auto* action : m_actions) {
     action->setVisible(false);
+  }
   std::size_t count = 0;
   auto action = [&](const std::string& glyph, std::function<void()> callback,
                     std::optional<ColorSpec> color = std::nullopt) {
-    if (count >= m_actions.size())
+    if (count >= m_actions.size()) {
       return;
+    }
     auto* button = m_actions[count++];
     button->setVisible(true);
     button->setGlyph(glyph);
@@ -594,7 +631,7 @@ void DynamicIsland::layout(Renderer& renderer) {
   };
   if (kind == IslandEvent::Call && m_services.notifications) {
     const auto n = m_notices[1];
-    for (bool accept : {true, false})
+    for (bool accept : {true, false}) {
       for (std::size_t i = 0; i + 1 < n.actions.size(); i += 2) {
         auto text = n.actions[i] + " " + n.actions[i + 1];
         std::ranges::transform(text, text.begin(), [](unsigned char c) { return std::tolower(c); });
@@ -609,13 +646,15 @@ void DynamicIsland::layout(Renderer& renderer) {
           break;
         }
       }
+    }
     action("x", [this, id = n.id] { (void)m_services.notifications->close(id, CloseReason::Dismissed); });
-  } else if (kind == IslandEvent::Timer || kind == IslandEvent::TimerFinished)
+  } else if (kind == IslandEvent::Timer || kind == IslandEvent::TimerFinished) {
     action("player-stop", [this] { dismissEvent(); });
-  else if (kind == IslandEvent::Alarm) {
+  } else if (kind == IslandEvent::Alarm) {
     action("alarm-snooze", [this] {
-      if (m_services.activities)
+      if (m_services.activities) {
         m_services.activities->snooze(m_config.dynamicSnoozeSeconds);
+      }
     });
     action("x", [this] { dismissEvent(); });
   }
@@ -722,16 +761,18 @@ void DynamicIsland::syncClockTimer() {
 }
 void DynamicIsland::openNativeTool(bool hover) {
   auto* panels = PanelManager::current();
-  if (!panels || !m_visible || (hover && m_hoverBlocked))
+  if (!panels || !m_visible || (hover && m_hoverBlocked)) {
     return;
+  }
   // The reopen guard prevents hover loops after dismissal, never explicit clicks.
   if (!hover) {
     m_hoverBlocked = false;
     m_pinned = true;
   }
   if (panels->isDynamicIslandPanel(m_output, m_config.name)) {
-    if (!hover)
+    if (!hover) {
       panels->promoteIslandInteraction();
+    }
     return;
   }
   auto context = nativeToolContext(m_event);
@@ -770,8 +811,9 @@ void DynamicIsland::toggleExpanded() {
   }
 }
 void DynamicIsland::setNativePanelGeometry(std::optional<AttachedPanelGeometry> geometry) {
-  if (geometry && geometry->islandExtent <= 0.0F)
+  if (geometry && geometry->islandExtent <= 0.0F) {
     geometry.reset();
+  }
   m_nativeProgress = geometry ? geometry->revealProgress : 0;
   m_nativeExtent = geometry ? geometry->islandExtent : 0;
   m_nativeDepth = geometry ? geometry->islandDepth : 0;
@@ -786,10 +828,12 @@ void DynamicIsland::setNativePanelGeometry(std::optional<AttachedPanelGeometry> 
 void DynamicIsland::watchNativeLeave() {
   m_hoverTimer.start(std::chrono::milliseconds(250), [this] {
     auto* panels = PanelManager::current();
-    if (!panels || !panels->isDynamicIslandPanel(m_output, m_config.name))
+    if (!panels || !panels->isDynamicIslandPanel(m_output, m_config.name)) {
       return;
-    if (m_pinned)
+    }
+    if (m_pinned) {
       return;
+    }
     if (m_hovered || panels->pointerHoldsPanel()) {
       watchNativeLeave();
       return;
@@ -798,8 +842,9 @@ void DynamicIsland::watchNativeLeave() {
   });
 }
 bool DynamicIsland::overAction(float x, float y) const {
-  if (!m_body || m_nativeOwned)
+  if (!m_body || m_nativeOwned) {
     return false;
+  }
   return std::ranges::any_of(m_actions, [&](const auto* action) {
     return action
         && action->visible()
@@ -811,19 +856,22 @@ bool DynamicIsland::overAction(float x, float y) const {
 }
 
 bool DynamicIsland::onPointerEvent(const PointerEvent& e) {
-  if (!m_visible)
+  if (!m_visible) {
     return false;
+  }
   switch (e.type) {
   case PointerEvent::Type::Enter:
     m_hovered = true;
     m_pointerOnAction = overAction(static_cast<float>(e.sx), static_cast<float>(e.sy));
     m_hoverTimer.stop();
     m_dispatcher.pointerEnter(static_cast<float>(e.sx), static_cast<float>(e.sy), e.serial);
-    if (m_config.dynamicHoverExpand)
+    if (m_config.dynamicHoverExpand) {
       m_hoverEntryTimer.start(std::chrono::milliseconds(180), [this] {
-        if (m_hovered && !m_pointerOnAction)
+        if (m_hovered && !m_pointerOnAction) {
           openNativeTool(true);
+        }
       });
+    }
     return true;
   case PointerEvent::Type::Leave:
     m_hoverEntryTimer.stop();
@@ -835,13 +883,15 @@ bool DynamicIsland::onPointerEvent(const PointerEvent& e) {
   case PointerEvent::Type::Motion: {
     const bool previous = m_pointerOnAction;
     m_pointerOnAction = overAction(static_cast<float>(e.sx), static_cast<float>(e.sy));
-    if (m_pointerOnAction)
+    if (m_pointerOnAction) {
       m_hoverEntryTimer.stop();
-    else if (previous && m_config.dynamicHoverExpand)
+    } else if (previous && m_config.dynamicHoverExpand) {
       m_hoverEntryTimer.start(std::chrono::milliseconds(180), [this] {
-        if (m_hovered && !m_pointerOnAction)
+        if (m_hovered && !m_pointerOnAction) {
           openNativeTool(true);
+        }
       });
+    }
     m_dispatcher.pointerMotion(static_cast<float>(e.sx), static_cast<float>(e.sy), e.serial);
     return true;
   }
@@ -858,30 +908,34 @@ bool DynamicIsland::onPointerEvent(const PointerEvent& e) {
   return false;
 }
 void DynamicIsland::setVisible(bool visible) {
-  if (m_visible == visible)
+  if (m_visible == visible) {
     return;
+  }
   m_visible = visible;
-  if (m_root)
+  if (m_root) {
     m_root->setOpacity(visible ? 1.0F : 0.0F);
+  }
   if (!visible) {
     m_dispatcher.pointerLeave();
     m_hovered = false;
     m_hoverTimer.stop();
     m_hoverEntryTimer.stop();
     syncSpectrum(false);
-    if (auto* panels = PanelManager::current(); panels && panels->isDynamicIslandPanel(m_output, m_config.name))
+    if (auto* panels = PanelManager::current(); panels && panels->isDynamicIslandPanel(m_output, m_config.name)) {
       panels->closePanel(false);
+    }
   }
   m_surface.requestUpdate();
 }
 void DynamicIsland::dismissEvent() {
-  if (m_displayEvent == IslandEvent::Call && m_services.notifications)
+  if (m_displayEvent == IslandEvent::Call && m_services.notifications) {
     (void)m_services.notifications->close(m_notices[1].id, CloseReason::Dismissed);
-  else if (m_services.activities) {
-    if (m_displayEvent == IslandEvent::Alarm)
+  } else if (m_services.activities) {
+    if (m_displayEvent == IslandEvent::Alarm) {
       m_services.activities->dismissAlarm();
-    else
+    } else {
       m_services.activities->cancelTimer();
+    }
   }
 }
 
@@ -889,8 +943,9 @@ bool DynamicIsland::notification(const Notification& n, NotificationEvent event)
   const bool call = isIslandCall(n);
   const bool queued = m_noticeQueue.contains(n.id);
   const bool storedCall = m_notices[1].id == n.id;
-  if (event == NotificationEvent::Closed)
+  if (event == NotificationEvent::Closed) {
     m_noticeQueue.erase(n.id);
+  }
   const auto kind = call ? IslandEvent::Call : IslandEvent::Notification;
   auto& stored = m_notices[call ? 1 : 0];
   if (event == NotificationEvent::Closed) {
@@ -906,42 +961,50 @@ bool DynamicIsland::notification(const Notification& n, NotificationEvent event)
   }
   if (event == NotificationEvent::Updated
       && islandNotificationTransition(call, queued, storedCall) != IslandNotificationTransition::None) {
-    if (queued)
+    if (queued) {
       m_noticeQueue.erase(n.id);
+    }
     if (storedCall) {
       m_notices[1] = {};
       m_state.clear(IslandEvent::Call);
     }
     m_surface.requestUpdate();
   }
-  if (!m_visible || (call ? !m_config.dynamicCalls : !m_config.dynamicNotifications))
+  if (!m_visible || (call ? !m_config.dynamicCalls : !m_config.dynamicNotifications)) {
     return false;
+  }
   if (!call) {
-    if (event == NotificationEvent::Updated && !queued && !storedCall)
+    if (event == NotificationEvent::Updated && !queued && !storedCall) {
       return false;
-    if (!m_noticeQueue.push(n, m_config.dynamicDwellMs))
+    }
+    if (!m_noticeQueue.push(n, m_config.dynamicDwellMs)) {
       return false;
-    if (m_services.notifications && n.timeout != 0)
+    }
+    if (m_services.notifications && n.timeout != 0) {
       m_services.notifications->pauseExpiry(n.id);
+    }
     m_state.hold(IslandEvent::Notification);
     m_surface.requestUpdate();
     return true;
   }
-  if (event == NotificationEvent::Updated && !storedCall && !queued)
+  if (event == NotificationEvent::Updated && !storedCall && !queued) {
     return false;
+  }
   stored = n;
-  if (call && n.timeout == 0)
+  if (call && n.timeout == 0) {
     m_state.hold(kind);
-  else
+  } else {
     m_state.push(kind, nowMs(), m_config.dynamicDwellMs);
+  }
   m_surface.requestUpdate();
   return true;
 }
 
 void DynamicIsland::syncActivities() {
   auto* a = m_services.activities;
-  if (!a)
+  if (!a) {
     return;
+  }
   const bool timer = m_config.dynamicTimers && a->timerTarget == m_output;
   const bool alarm = m_config.dynamicAlarms && a->alarmTarget == m_output;
   if (!timer || (!a->timerEnd && !a->timerFinished)) {
@@ -952,20 +1015,23 @@ void DynamicIsland::syncActivities() {
     m_state.clear(IslandEvent::TimerFinished);
     m_state.hold(a->timerFinished ? IslandEvent::TimerFinished : IslandEvent::Timer);
   }
-  if (!alarm || !a->alarmRinging)
+  if (!alarm || !a->alarmRinging) {
     m_state.clear(IslandEvent::Alarm);
-  else if (m_alarmRevision != a->alarmRevision || !m_initialized)
+  } else if (m_alarmRevision != a->alarmRevision || !m_initialized) {
     m_state.hold(IslandEvent::Alarm);
+  }
   m_timerRevision = a->timerRevision;
   m_alarmRevision = a->alarmRevision;
   m_surface.requestUpdate();
 }
 
 bool DynamicIsland::supportsActivity(const BarConfig& config, std::string_view command) noexcept {
-  if (command == "timer-start" || command == "timer-cancel")
+  if (command == "timer-start" || command == "timer-cancel") {
     return config.dynamicTimers;
-  if (command == "alarm-arm" || command == "alarm-dismiss" || command == "alarm-snooze")
+  }
+  if (command == "alarm-arm" || command == "alarm-dismiss" || command == "alarm-snooze") {
     return config.dynamicAlarms;
+  }
   return false;
 }
 
@@ -975,22 +1041,25 @@ bool DynamicIsland::acceptsActivity(std::string_view command) const noexcept {
 
 bool DynamicIsland::activityCommand(const std::string& command, const std::string& value) {
   auto* a = m_services.activities;
-  if (!a)
+  if (!a) {
     return false;
+  }
   if (command == "timer-start" && m_config.dynamicTimers) {
     int seconds = m_config.dynamicTimerSeconds;
     if (!value.empty()) {
       try {
         std::size_t end;
         seconds = std::stoi(value, &end);
-        if (end != value.size())
+        if (end != value.size()) {
           return false;
+        }
       } catch (...) {
         return false;
       }
     }
-    if (seconds < 1 || seconds > 86400)
+    if (seconds < 1 || seconds > 86400) {
       return false;
+    }
     a->startTimer(seconds, m_output);
     return true;
   }
@@ -998,8 +1067,9 @@ bool DynamicIsland::activityCommand(const std::string& command, const std::strin
     a->cancelTimer();
     return true;
   }
-  if (command == "alarm-arm" && m_config.dynamicAlarms)
+  if (command == "alarm-arm" && m_config.dynamicAlarms) {
     return a->armAlarm(value.empty() ? m_config.dynamicAlarmTime : value, m_output);
+  }
   if (command == "alarm-dismiss") {
     a->dismissAlarm();
     return true;

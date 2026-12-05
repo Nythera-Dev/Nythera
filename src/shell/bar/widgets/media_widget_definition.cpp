@@ -1,11 +1,25 @@
 #include "shell/bar/widgets/media_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 const nythera::bar::WidgetDefinition<MediaWidget::Options>& mediaWidgetDefinition() {
   using nythera::bar::field;
   using Options = MediaWidget::Options;
 
   static const settings::WidgetSettingVisibility notAlbumArtOnly{"album_art_only", {"false"}};
   static const settings::WidgetSettingVisibility notHideAlbumArt{"hide_album_art", {"false"}};
+  static const settings::WidgetSettingVisibility artworkAndTitle = [] {
+    settings::WidgetSettingVisibility visibility;
+    visibility.all = {
+        {.key = "album_art_only", .values = {"false"}},
+        {.key = "hide_album_art", .values = {"false"}},
+    };
+    return visibility;
+  }();
+  const auto horizontalOnly = [](nythera::bar::WidgetDefinitionField<Options> field) {
+    field.presentation->horizontalBarOnly = true;
+    return field;
+  };
 
   static const nythera::bar::WidgetDefinition<Options> definition{
       .type = "media",
@@ -20,6 +34,13 @@ const nythera::bar::WidgetDefinition<MediaWidget::Options>& mediaWidgetDefinitio
           }),
           field<&Options::rotateAlbumArt>({
               .key = "rotate_album_art",
+              .presentation =
+                  settings::WidgetSettingPresentation{
+                      .visibleWhen = notHideAlbumArt,
+                  },
+          }),
+          field<&Options::circularAlbumArt>({
+              .key = "circular_album_art",
               .presentation =
                   settings::WidgetSettingPresentation{
                       .visibleWhen = notHideAlbumArt,
@@ -49,6 +70,9 @@ const nythera::bar::WidgetDefinition<MediaWidget::Options>& mediaWidgetDefinitio
                       .horizontalBarOnly = true,
                   },
           }),
+          horizontalOnly(nythera::bar::glyphPositionField<Options>(artworkAndTitle)),
+          horizontalOnly(nythera::bar::peekField<Options>(artworkAndTitle)),
+          horizontalOnly(nythera::bar::peekDelayField<Options>(artworkAndTitle)),
           field<&Options::minWidth>({
               .key = "min_length",
               .minValue = 0.0,

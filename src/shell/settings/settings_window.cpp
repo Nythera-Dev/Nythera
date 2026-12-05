@@ -18,6 +18,7 @@
 #include "net/url_open.h"
 #include "render/core/async_texture_cache.h"
 #include "render/render_context.h"
+#include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "render/text/font_weight_catalog.h"
 #include "scripting/plugin_registry.h"
@@ -65,7 +66,7 @@ namespace {
 
   // min_size hints are orientation-aware: portrait outputs constrain width, so the hint
   // follows the same 66% short-edge budget as the default open size instead of 1020.
-  [[nodiscard]] std::pair<float, float> settingsWindowMinSize(float outputW, float outputH, float scale) {
+  std::pair<float, float> settingsWindowMinSize(float outputW, float outputH, float scale) {
     float minW = kWindowMinWidth * scale;
     float minH = kWindowMinHeight * scale;
     if (outputW <= 0.0F || outputH <= 0.0F) {
@@ -107,7 +108,7 @@ namespace {
     platform.activateToplevelForAppId(kSettingsAppId);
   }
 
-  [[nodiscard]] bool isSettingsSearchTypingKey(const KeyboardEvent& event) {
+  bool isSettingsSearchTypingKey(const KeyboardEvent& event) {
     if (!event.pressed || event.preedit) {
       return false;
     }
@@ -155,8 +156,8 @@ namespace {
       }
     }
 
-    [[nodiscard]] bool active() const noexcept { return m_watch.has_value(); }
-    [[nodiscard]] double elapsedMs() const { return m_watch.has_value() ? m_watch->elapsedMs() : 0.0; }
+    bool active() const noexcept { return m_watch.has_value(); }
+    double elapsedMs() const { return m_watch.has_value() ? m_watch->elapsedMs() : 0.0; }
 
   private:
     std::optional<nythera::profiling::StopWatch> m_watch;
@@ -305,13 +306,15 @@ bool SettingsWindow::headerDragRegionContains(float sceneX, float sceneY) const 
   return sceneX >= dragLeft && sceneX < dragRight && sceneY >= dragTop && sceneY < dragBottom;
 }
 
-void SettingsWindow::openBrowserUrl(const std::string& url) {
+// By value: the token request dispatches Wayland events, which can destroy the button owning the caller's string.
+// NOLINTNEXTLINE(performance-unnecessary-value-param)
+void SettingsWindow::openBrowserUrl(std::string url) {
   if (m_platform == nullptr || m_surface == nullptr) {
     return;
   }
 
   const auto token = m_platform->requestActivationToken(m_surface->wlSurface());
-  (void)net::openInBrowser(url, token);
+  net::openInBrowser(url, token);
 }
 
 bool SettingsWindow::ownsKeyboardSurface(wl_surface* surface) const noexcept {
@@ -348,7 +351,6 @@ std::optional<LayerPopupParentContext> SettingsWindow::topmostPopupParentContext
     }
     return LayerPopupParentContext{
         .surface = wlSurface,
-        .layerSurface = nullptr,
         .xdgSurface = xdgSurface,
         .xdgToplevel = xdgToplevel,
         .output = output,
@@ -412,7 +414,6 @@ std::optional<LayerPopupParentContext> SettingsWindow::popupParentContextForSurf
     }
     return LayerPopupParentContext{
         .surface = wlSurface,
-        .layerSurface = nullptr,
         .xdgSurface = xdgSurface,
         .output = output,
         .width = width,
@@ -484,6 +485,7 @@ void SettingsWindow::open(std::string context) {
   m_surface = std::make_unique<ToplevelSurface>(*m_wayland);
   m_surface->setHazeProfile("settings");
   m_surface->setRenderContext(m_renderContext);
+  m_surface->renderTarget().setTextScale(m_textScale);
   m_surface->setAnimationManager(&m_animations);
 
   m_surface->setClosedCallback([this] { destroyWindow(); });
@@ -854,6 +856,29 @@ void SettingsWindow::maybeOpenPendingEditor() {
   // resolve which lane this widget lives in so it isn't a 2-element path that mislocates the bar name.
   std::vector<std::string> lanePath = barWidgetLanePath(m_config->config(), m_selectedBarName, widgetName);
   openWidgetInspectorEditor(std::move(lanePath), std::move(widgetName));
+}
+
+void SettingsWindow::setTextScale(float scale) {
+  scale = RenderContext::clampTextScale(scale);
+  if (m_textScale == scale) {
+    return;
+  }
+  m_textScale = scale;
+  if (m_surface != nullptr) {
+    m_surface->renderTarget().setTextScale(scale);
+  }
+  if (m_selectPopup != nullptr) {
+    m_selectPopup->setTextScale(scale);
+  }
+  if (m_widgetAddPopup != nullptr) {
+    m_widgetAddPopup->setTextScale(scale);
+  }
+  if (m_searchPickerPopup != nullptr) {
+    m_searchPickerPopup->setTextScale(scale);
+  }
+  if (isOpen()) {
+    requestSceneRebuild();
+  }
 }
 
 void SettingsWindow::requestSceneRebuild() {

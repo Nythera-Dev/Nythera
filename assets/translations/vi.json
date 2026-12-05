@@ -68,7 +68,34 @@
       "tool-numbering": "Đánh số (n)",
       "tool-rectangle": "Hình chữ nhật (s) · nhấn giữ Shift để tạo hình vuông",
       "tool-text": "Văn bản (t)",
-      "undo": "Hoàn tác (Ctrl+Z)"
+      "undo": "Hoàn tác (Ctrl+Z)",
+      "backdrop": "Lớp nền",
+      "backdrop-angle": "Góc",
+      "backdrop-enabled": "Lớp nền",
+      "backdrop-gradient": "Chuyển sắc",
+      "backdrop-padding": "Khoảng đệm",
+      "backdrop-radius": "Bo góc",
+      "backdrop-shadow": "Bóng đổ",
+      "backdrop-shadow-blur": "Độ nhòe",
+      "backdrop-shadow-offset-x": "Độ lệch X",
+      "backdrop-shadow-offset-y": "Độ lệch Y",
+      "backdrop-shadow-opacity": "Độ trong suốt",
+      "capture": "Chụp lại",
+      "capture-window": "Chụp cửa sổ đang có focus khi mở trình chỉnh sửa (Ctrl+W) · hủy chỉnh sửa hiện tại",
+      "gradient-graphite": "Xám than chì",
+      "gradient-mint": "Bạc hà",
+      "gradient-paper": "Giấy",
+      "gradient-sky": "Bầu trời",
+      "gradient-sunset": "Hoàng hôn",
+      "gradient-theme": "Chủ đề",
+      "gradient-theme-accent": "Màu nhấn của chủ đề",
+      "gradient-theme-soft": "Chủ đề dịu",
+      "gradient-theme-subtle": "Chủ đề tinh tế",
+      "stroke": "Màu sắc và độ dày",
+      "zoom": "Thu phóng · Ctrl+lăn chuột để thu phóng, Ctrl+Kéo để di chuyển",
+      "zoom-in": "Phóng to (Ctrl++)",
+      "zoom-out": "Thu nhỏ (Ctrl+-)",
+      "zoom-reset": "Vừa khung nhìn (Ctrl+0)"
     },
     "screenshot": {
       "annotate-export-failed": "Dựng hình ảnh được ghi chú thất bại",
@@ -76,7 +103,8 @@
       "confirm-region": "{copy} để sao chép · {save} để lưu · Enter hoặc Space để dùng mặc định · {cancel} để hủy · Kéo để chọn lại",
       "fullscreen": "Toàn màn hình",
       "overlay-alloc-failed": "Không thể hiển thị lớp phủ chụp màn hình (GPU có thể đã hết bộ nhớ video?)",
-      "region": "Chọn khu vực"
+      "region": "Chọn khu vực",
+      "confirm-region-space": "{copy} để sao chép · {save} để lưu · nhấn Enter để khôi phục mặc định · {cancel} để hủy · Kéo để chọn lại · Giữ phím Cách để di chuyển"
     },
     "widgets": {
       "active-window": {
@@ -181,6 +209,11 @@
           "wind": "Sức gió"
         }
       }
+    },
+    "color-picker": {
+      "copied": "Đã sao chép màu",
+      "copy-failed": "Không thể sao chép màu",
+      "hint": "Nhấp, {pick} hoặc nhấn Phím cách để sao chép · Cuộn để thu phóng · {move} di chuyển 1 pixel (Shift: 10) · {cancel} để hủy"
     }
   },
   "clipboard": {
@@ -222,7 +255,11 @@
       "inherit": "Kế thừa",
       "inherit-value": "Kế thừa ({value})",
       "on": "Bật"
-    }
+    },
+    "minimize": "Thu nhỏ",
+    "minimized": "Đã thu nhỏ",
+    "minimized-count": "{count} đã thu nhỏ.",
+    "restore": "Khôi phục"
   },
   "control-center": {
     "audio": {
@@ -307,7 +344,8 @@
       "active-player": "Trình phát hiện tại",
       "nothing-playing": "Không có nội dung nào đang phát",
       "now-playing": "Đang phát",
-      "start-playback": "Bắt đầu phát nội dung trong ứng dụng MPRIS"
+      "start-playback": "Bắt đầu phát nội dung trong ứng dụng MPRIS",
+      "toggle-visualizer": "Bật/tắt trực quan hóa âm thanh"
     },
     "network": {
       "anonymous-identity": "Ẩn danh (tùy chọn)",
@@ -351,7 +389,8 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi đang tắt",
       "wifi-on": "Wi-Fi đang bật",
-      "wired-connection": "Kết nối mạng có dây"
+      "wired-connection": "Kết nối mạng có dây",
+      "hotspot-active": "Wi-Fi đang phát điểm truy cập; tắt Wi-Fi sẽ dừng điểm truy cập này."
     },
     "notifications": {
       "clear-all": "Xóa tất cả thông báo",
@@ -367,7 +406,13 @@
       },
       "filter-empty-body": "Không có thông báo nào khớp với bộ lọc này.",
       "filter-empty-title": "Không có nội dung",
-      "untitled": "Thông báo chưa có tiêu đề"
+      "untitled": "Thông báo chưa có tiêu đề",
+      "collapse": "Thu gọn",
+      "collapse-group": "Thu gọn nhóm",
+      "dismiss": "Bỏ qua",
+      "dismiss-group": "Bỏ qua nhóm",
+      "expand": "Mở rộng",
+      "expand-group": "Mở rộng nhóm"
     },
     "power": {
       "battery": "Pin",
@@ -661,7 +706,11 @@
         "visualization-mode-wave": "Sóng",
         "visualization-mode-wave-rings": "Sóng + Vòng",
         "wave-thickness": "Độ dày sóng",
-        "widget-section": "Tiện ích"
+        "widget-section": "Tiện ích",
+        "network-speed-decimal-places": "Số chữ số thập phân của tốc độ mạng",
+        "show-events-location": "Hiển thị địa điểm sự kiện",
+        "show-media-controls": "Điều khiển đa phương tiện",
+        "show-wave": "Hiển thị dạng sóng"
       },
       "state": {
         "grid": "Lưới"
@@ -761,7 +810,8 @@
         "objects": "Đối tượng",
         "people": "Mọi người",
         "symbols": "Biểu tượng",
-        "travel": "Du lịch"
+        "travel": "Du lịch",
+        "unicode": "Unicode"
       },
       "recently-used": "Đã dùng gần đây"
     },
@@ -852,7 +902,8 @@
   "notifications": {
     "actions": {
       "fallback": "Hành động",
-      "open": "Mở"
+      "open": "Mở",
+      "show-in-folder": "Hiển thị trong thư mục"
     },
     "inline-reply": {
       "button": "Trả lời",
@@ -921,7 +972,11 @@
       "screen-time-reset-success": "Đã xóa toàn bộ dữ liệu sử dụng.",
       "session-bus-unavailable": "Bus phiên không khả dụng",
       "wallpaper-palette-export": "Bảng màu tùy chỉnh",
-      "wallpaper-palette-export-success": "Đã lưu \"{name}\" và chuyển từ bảng màu sang tùy chỉnh."
+      "wallpaper-palette-export-success": "Đã lưu \"{name}\" và chuyển từ bảng màu sang tùy chỉnh.",
+      "bluetooth": "Bluetooth",
+      "bluetooth-connect-failed-title": "Không thể kết nối với {device}",
+      "bluetooth-connected-title": "Thiết bị {device} đã kết nối",
+      "bluetooth-disconnected-title": "Thiết bị {device} đã ngắt kết nối"
     }
   },
   "osd": {
@@ -1077,7 +1132,9 @@
       "server-url-label": "URL máy chủ",
       "username-label": "Tên người dùng",
       "username-placeholder": "name@example.com",
-      "vdir-path-label": "Đường dẫn thư mục"
+      "vdir-path-label": "Đường dẫn thư mục",
+      "client-cert-label": "Chứng chỉ máy khách (PEM)",
+      "client-key-label": "Khóa máy khách (PEM)"
     },
     "controls": {
       "keybind": {
@@ -1086,7 +1143,9 @@
         "unset-placeholder": "Nhấn để gán..."
       },
       "list": {
-        "add-entry-placeholder": "Thêm mục..."
+        "add-entry-placeholder": "Thêm mục...",
+        "add-entry": "Thêm mục",
+        "drag": "Sắp xếp lại"
       },
       "path-browse": {
         "file-title": "Chọn tệp",
@@ -1190,7 +1249,11 @@
           "title": "Nhóm khung",
           "ungroup": "Tách nhóm",
           "widget-spacing": "Ngăn cách",
-          "widget-spacing-description": "Khoảng cách giữa các widget trong nhóm này (tính bằng pixel); chế độ Tự động sẽ kế thừa khoảng cách widget của thanh công cụ."
+          "widget-spacing-description": "Khoảng cách giữa các widget trong nhóm này (tính bằng pixel); chế độ Tự động sẽ kế thừa khoảng cách widget của thanh công cụ.",
+          "accordion-delay": "Độ trễ mở nhóm",
+          "accordion-delay-description": "Thời gian rê chuột trước khi nhóm bắt đầu mở ra, tính bằng mili giây (0 = mở ngay)",
+          "accordion-duration": "Thời gian mở rộng nhóm",
+          "accordion-duration-description": "Thời gian nhóm cần để mở rộng khi rê chuột, tính bằng mili giây (0 = mở ngay)"
         },
         "inspector": {
           "add-instance-title": "Thêm mới tiện ích có tên {widget} vào khu vực {lane}",
@@ -1245,6 +1308,14 @@
               "colors": "Màu",
               "list": "Không gian làm việc",
               "pills": "Kiểu hình viên thuốc"
+            },
+            "capsule": "Lớp nền bao quanh",
+            "colors": "Màu sắc",
+            "content": "Nội dung",
+            "size-text": "Kích thước và văn bản",
+            "tray": {
+              "drawer": "Ngăn kéo",
+              "icon-overrides": "Ghi đè biểu tượng"
             }
           }
         }
@@ -1291,7 +1362,14 @@
       "merged-user-title": "Cấu hình người dùng hợp nhất (Khuyên dùng)",
       "privacy-warning-description": "Cả hai chế độ xuất đều có thể bao gồm khóa API, mật khẩu hoặc dữ liệu nhạy cảm khác được lưu trong cấu hình của bạn, bao gồm cả các plugin. Hãy xem các tệp đã xuất là dữ liệu riêng tư. Kiểm tra và xóa dữ liệu nhạy cảm trước khi chia sẻ.",
       "privacy-warning-title": "Tệp xuất có thể chứa dữ liệu bảo mật",
-      "title": "Xuất cấu hình"
+      "title": "Xuất cấu hình",
+      "credentials-blank": "Trống",
+      "credentials-blank-description": "Giữ lại các khóa thông tin xác thực có giá trị trống, để bạn biết cần điền gì sau khi nạp cấu hình",
+      "credentials-keep": "Giữ lại",
+      "credentials-keep-description": "Xuất thông tin xác thực theo cấu hình hiện tại. Giữ kín tệp này",
+      "credentials-omit": "Không xuất",
+      "credentials-omit-description": "Không đưa thông tin xác thực vào tệp",
+      "credentials-title": "Thông tin xác thực"
     },
     "idle": {
       "behavior": {
@@ -1319,7 +1397,10 @@
       "live-status": {
         "active": "Hoạt động",
         "idle-for-one": "Không hoạt động trong 1 giây",
-        "idle-for-seconds": "Không hoạt động trong {seconds} giây"
+        "idle-for-seconds": "Không hoạt động trong {seconds} giây",
+        "inhibit-reason-caffeine": "Caffeine",
+        "inhibit-reason-external": "nguồn bên ngoài",
+        "inhibited": "Tác vụ khi không hoạt động bị chặn bởi: {inhibitors}"
       }
     },
     "navigation": {
@@ -1400,7 +1481,8 @@
         "weather": "Thời tiết",
         "widget-list": "Danh sách Widget",
         "widgets": "Tiện ích",
-        "window-switcher": "Trình chuyển đổi cửa sổ"
+        "window-switcher": "Trình chuyển đổi cửa sổ",
+        "bluetooth": "Bluetooth"
       },
       "sections": {
         "accessibility": "Trợ năng",
@@ -1429,7 +1511,8 @@
         "system": "Hệ thống",
         "templates": "Mẫu",
         "umbriel": "Umbriel",
-        "wallpaper": "Hình nền"
+        "wallpaper": "Hình nền",
+        "lock-screen": "Màn hình khóa"
       }
     },
     "notifications": {
@@ -1493,7 +1576,9 @@
       },
       "layer": {
         "overlay": "Overlay",
-        "top": "Trên"
+        "top": "Trên",
+        "auto": "Tự động",
+        "follow": "Bám theo"
       },
       "notification-urgency": {
         "critical": "Nghiêm trọng",
@@ -1526,6 +1611,32 @@
         "unit": {
           "imperial": "Hệ đo lường Anh",
           "metric": "Chỉ số"
+        }
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT"
+        }
+      },
+      "screenshot": {
+        "region-modifier": {
+          "space": "Phím cách"
+        }
+      },
+      "shell": {
+        "window-switcher-style": {
+          "grid": "Lưới"
+        }
+      },
+      "theme": {
+        "terminal-colors": {
+          "palette": "Bảng màu",
+          "standard": "Tiêu chuẩn"
+        }
+      },
+      "wallpaper": {
+        "transition": {
+          "crt": "CRT"
         }
       }
     },
@@ -1647,7 +1758,12 @@
         "sort-updated-at-asc": "Sắp xếp theo ngày (cũ nhất trước)",
         "sort-updated-at-desc": "Sắp xếp theo ngày (mới nhất trước)",
         "source-all": "Tất cả các nguồn",
-        "title": "Cửa hàng plugin"
+        "title": "Cửa hàng plugin",
+        "recommendation-error": "Không thể xác nhận thay đổi. Đề xuất trước đó của bạn vẫn giữ nguyên. Hãy thử lại cùng thay đổi để đồng bộ trạng thái.",
+        "recommendation-not-recommendable": "Plugin này không thể chấp nhận đề xuất này.",
+        "recommendation-protocol-error": "Dịch vụ trả về phản hồi không mong đợi. Đề xuất trước đó của bạn vẫn giữ nguyên.",
+        "recommendation-state-error": "Không thể đọc hoặc lưu trạng thái đề xuất. Hãy kiểm tra state.toml trước khi thử lại.",
+        "recommendation-unavailable": "Các đề xuất hiện tạm thời không khả dụng. Đề xuất trước đó của bạn vẫn giữ nguyên. Bạn có thể thử lại sau ít phút."
       }
     },
     "schema": {
@@ -1683,7 +1799,8 @@
           "label": "Đường viền nút"
         },
         "card-borders": {
-          "label": "Viền thẻ"
+          "label": "Viền thẻ",
+          "description": "Vẽ đường viền quanh các thẻ mục trong Panel và cửa sổ cài đặt"
         },
         "community-palette": {
           "description": "Chọn một bảng màu từ danh mục cộng đồng",
@@ -1715,24 +1832,29 @@
           "description": "Hướng bóng đổ từ các bề mặt"
         },
         "input-borders": {
-          "label": "Viền nhập"
+          "label": "Viền nhập",
+          "description": "Vẽ đường viền quanh các trường văn bản và ô nhập liệu khác trong toàn bộ shell"
         },
         "language": {
           "description": "Ghi đè phát hiện ngôn ngữ tự động",
           "label": "Ngôn ngữ"
         },
         "palette-inspector": {
-          "button": "Kiểm tra màu"
+          "button": "Kiểm tra màu",
+          "description": "Xem tên màu, ô mẫu màu và mã hex của template cho bảng màu đang hoạt động",
+          "label": "Trình kiểm tra bảng màu"
         },
         "palette-source": {
           "description": "Lấy bảng màu từ đâu",
           "label": "Nguồn bảng màu"
         },
         "popup-borders": {
-          "label": "Viền cửa sổ popup"
+          "label": "Viền cửa sổ popup",
+          "description": "Vẽ đường viền quanh cửa sổ bật lên và menu thả xuống"
         },
         "popup-shadows": {
-          "label": "Bóng cửa sổ popup"
+          "label": "Bóng cửa sổ popup",
+          "description": "Tạo bóng đổ phía sau cửa sổ bật lên và menu thả xuống"
         },
         "pure-black-dark": {
           "description": "Đặt các bề mặt tối thành màu đen thuần để giảm hiện tượng dải màu trên màn hình OLED (chỉ áp dụng ở chế độ tối)",
@@ -1749,6 +1871,26 @@
         "wallpaper-generation-scheme": {
           "description": "Chọn cách màu sắc hình nền được chuyển đổi thành bảng màu",
           "label": "Cơ chế tạo hình nền"
+        },
+        "font-scale": {
+          "description": "Phóng to hoặc thu nhỏ toàn bộ văn bản trong shell mà không thay đổi kích thước biểu tượng hay khoảng cách",
+          "label": "Tỷ lệ phông chữ"
+        },
+        "shell-theme-mode": {
+          "description": "Cố định chế độ sáng hoặc tối riêng của Noctalia; Theo dõi sẽ đồng bộ chế độ này với Chế độ giao diện",
+          "label": "Chế độ giao diện shell"
+        },
+        "show-close-buttons": {
+          "description": "Hiển thị nút đóng trên các Panel, Toast thông báo, cửa sổ bật lên, hộp thoại và cửa sổ cài đặt",
+          "label": "Hiển thị nút đóng"
+        },
+        "sync-color-scheme": {
+          "description": "Đặt tùy chọn sáng/tối của hệ thống (được trình duyệt và ứng dụng khác sử dụng) để đồng bộ với Chế độ giao diện",
+          "label": "Đồng bộ bảng màu ứng dụng"
+        },
+        "terminal-colors": {
+          "description": "Bảng màu khớp màu terminal với hình nền; chế độ Tiêu chuẩn giữ màu đỏ, xanh lá và vàng dễ nhận biết",
+          "label": "Màu terminal"
         }
       },
       "backdrop": {
@@ -1862,7 +2004,8 @@
           "label": "Phông chữ"
         },
         "font-scale": {
-          "description": "Hệ số tỷ lệ cho văn bản trên tất cả các widget ở thanh này; hệ số này sẽ nhân với giá trị font_scale của từng widget."
+          "description": "Hệ số tỷ lệ cho văn bản trên tất cả các widget ở thanh này; hệ số này sẽ nhân với giá trị font_scale của từng widget.",
+          "label": "Tỷ lệ phông chữ"
         },
         "font-weight": {
           "description": "Độ đậm mặc định cho nhãn tiện ích trên thanh này.",
@@ -1919,6 +2062,21 @@
         "widget-spacing": {
           "description": "Khoảng cách giữa các tiện ích trên Thanh",
           "label": "Khoảng cách tiện ích"
+        },
+        "auto-hide-delay": {
+          "description": "Đợi khoảng thời gian này sau khi con trỏ rời khỏi thanh rồi mới ẩn thanh; 0 = ẩn ngay (chỉ áp dụng ở chế độ Bật)",
+          "label": "Độ trễ tự động ẩn"
+        },
+        "auto-hide-reserve-space": {
+          "description": "Khi bật tự động ẩn hoặc tự động ẩn thông minh, chỉ chừa chỗ trong bố cục khi thanh đang hiển thị để các cửa sổ phía sau có thể dùng toàn màn hình",
+          "label": "Chừa chỗ khi thanh hiển thị"
+        },
+        "capsule-border-width": {
+          "description": "Độ dày đường viền của lớp nền bao quanh, tính bằng pixel; chỉ hiển thị khi đã đặt màu viền cho lớp nền bao quanh",
+          "label": "Độ dày viền lớp nền bao quanh"
+        },
+        "compositor-blur": {
+          "description": "Cho phép compositor làm mờ nền phía sau thanh này khi giao thức hiệu ứng nền khả dụng"
         }
       },
       "desktop": {
@@ -2107,6 +2265,10 @@
         "show-running": {
           "description": "Hiển thị các ứng dụng đang chạy không được ghim",
           "label": "Hiện đang chạy"
+        },
+        "icon-shadow": {
+          "description": "Tạo bóng đổ mềm theo hình dạng của từng biểu tượng ứng dụng",
+          "label": "Bóng đổ biểu tượng"
         }
       },
       "hooks": {
@@ -2240,6 +2402,10 @@
         "validate": {
           "description": "Xác nhận lựa chọn, gửi dữ liệu nhập hoặc kích hoạt mục đang chọn",
           "label": "Xác nhận"
+        },
+        "category-next": {
+          "description": "Hiện các danh mục của Trình khởi chạy khi đang ẩn, sau đó chuyển sang danh mục tiếp theo hoặc tab Trung tâm điều khiển",
+          "label": "Danh mục tiếp theo"
         }
       },
       "lockscreen": {
@@ -3600,6 +3766,9 @@
         "workspace-label-placement": {
           "description": "Góc, căn giữa cạnh, hoặc bên trong viên thuốc.",
           "label": "Vị trí nhãn không gian làm việc"
+        },
+        "font-scale": {
+          "label": "Tỷ lệ phông chữ"
         }
       },
       "types": {
@@ -3745,5 +3914,29 @@
     "empty": "Không có cửa sổ nào đang mở",
     "hint": "Tab, Shift+Tab, Phím mũi tên, Nhả Alt để chuyển đổi, Esc để hủy",
     "title": "Windows"
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "Đang đồng bộ: đang kết nối...",
+      "downloading": "Đang đồng bộ: đang tải sự kiện...",
+      "failed": "Đồng bộ thất bại: {reason}",
+      "failure": {
+        "access-denied": "Máy chủ đã từ chối quyền truy cập vào tài nguyên.",
+        "authentication": "Máy chủ đã từ chối tên người dùng hoặc mật khẩu",
+        "client-certificate": "Không thể đọc chứng chỉ hoặc tệp khóa của máy khách.",
+        "configuration": "Cài đặt tài khoản chưa đầy đủ.",
+        "credentials": "Tài khoản này chưa lưu mật khẩu hoặc không thể đọc được mật khẩu đã lưu.",
+        "credentials-locked": "Kho khóa chứa thông tin xác thực của tài khoản này đang bị khóa; hãy mở khóa rồi thử lại.",
+        "google-authorization": "Quyền truy cập vào Google chưa được cấp hoặc đã bị thu hồi; hãy kết nối lại tài khoản.",
+        "invalid-response": "Không thể đọc phản hồi của máy chủ.",
+        "network": "Không thể kết nối đến máy chủ.",
+        "no-calendars": "Không tìm thấy lịch nào có sự kiện.",
+        "not-found": "Không tìm thấy lịch tại địa chỉ đã cấu hình.",
+        "server": "Máy chủ đã báo lỗi.",
+        "timeout": "Máy chủ phản hồi quá lâu."
+      },
+      "not-synced": "Chưa đồng bộ",
+      "synced": "Đã đồng bộ {when}"
+    }
   }
 }

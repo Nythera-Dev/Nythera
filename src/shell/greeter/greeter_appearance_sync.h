@@ -23,11 +23,11 @@ namespace greeter {
       SecureSyncV1,
     };
 
-    [[nodiscard]] ApplyHelperProtocol classifyApplyHelperProtocol(const process::RunResult& result);
+    ApplyHelperProtocol classifyApplyHelperProtocol(const process::RunResult& result);
 
   } // namespace detail
 
-  enum class GreeterSyncLaunch {
+  enum class [[nodiscard]] GreeterSyncLaunch {
     Failed,
     Busy,
     LaunchedConstrained,
@@ -46,7 +46,7 @@ namespace greeter {
   // without touching staging while another sync runs. Legacy mode may return StagedOnly
   // when no login session can host a Polkit prompt. onComplete runs on the worker thread
   // only after a successfully launched helper exits.
-  [[nodiscard]] GreeterSyncLaunch syncAppearanceToGreeterAsync(
+  GreeterSyncLaunch syncAppearanceToGreeterAsync(
       const ConfigService& config, std::string_view resolvedThemeMode, SyncCompletion onComplete = {},
       const CompositorPlatform* platform = nullptr, bool logindOnSystemBus = false
   );

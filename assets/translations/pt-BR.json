@@ -23,7 +23,8 @@
       "default-message": "Autenticação necessária",
       "invalid-password": "Senha inválida",
       "password-placeholder": "Senha",
-      "title": "Autenticação necessária"
+      "title": "Autenticação necessária",
+      "authentication-failed": "Falha na autenticação"
     }
   },
   "bar": {
@@ -89,7 +90,13 @@
       "tool-numbering": "Marcador numerado (n)",
       "tool-rectangle": "Retângulo (s) · segure Shift para um quadrado",
       "tool-text": "Texto (t)",
-      "undo": "Desfazer (Ctrl+Z)"
+      "undo": "Desfazer (Ctrl+Z)",
+      "capture": "Capturar novamente",
+      "capture-window": "Capturar a janela focada quando o editor abrir (Ctrl+W) · descarta a edição atual",
+      "zoom": "Zoom · Ctrl+roda do mouse para aproximar, Ctrl+arrastar para mover a visão",
+      "zoom-in": "Aproximar (Ctrl++)",
+      "zoom-out": "Afastar (Ctrl+-)",
+      "zoom-reset": "Enquadrar na visão (Ctrl+0)"
     },
     "screenshot": {
       "annotate-export-failed": "Falha ao construir a imagem anotada",
@@ -97,7 +104,8 @@
       "confirm-region": "{copy} para copiar · {save} para salvar · Enter ou Espaço para padrões · {cancel} para cancelar · Arraste para reselecionar",
       "fullscreen": "Tela cheia",
       "overlay-alloc-failed": "Não foi possível mostrar a camada de captura de tela (GPU sem memória disponível?",
-      "region": "Selecione a área"
+      "region": "Selecione a área",
+      "confirm-region-space": "{copy} para copiar · {save} para salvar · Enter para padrões · {cancel} para cancelar · Arraste pare selecionar novamente · Segure Barra de Espaço para mover"
     },
     "widgets": {
       "active-window": {
@@ -202,6 +210,11 @@
           "wind": "Vento"
         }
       }
+    },
+    "color-picker": {
+      "copied": "Cor copiada",
+      "copy-failed": "Cor não pôde ser copiada",
+      "hint": "Click, {pick} or Space to copy · Scroll to zoom · {move} move one pixel (Shift: 10) · {cancel} to cancel"
     }
   },
   "calendar": {
@@ -402,7 +415,8 @@
       "wifi": "Wi-Fi",
       "wifi-off": "O Wi-Fi está desligado",
       "wifi-on": "O Wi-Fi está ligado",
-      "wired-connection": "Conexão cabeada"
+      "wired-connection": "Conexão cabeada",
+      "priority": "Prioridade"
     },
     "notifications": {
       "clear-all": "Apagar todas as notificações",
@@ -418,7 +432,13 @@
       },
       "filter-empty-body": "Nenhuma notificação corresponde a este filtro.",
       "filter-empty-title": "Nada aqui",
-      "untitled": "Notificação sem título"
+      "untitled": "Notificação sem título",
+      "collapse": "Retrair",
+      "collapse-group": "Retrair grupo",
+      "dismiss": "Dispensar",
+      "dismiss-group": "Dispensar grupo",
+      "expand": "Expandir",
+      "expand-group": "Expandir grupo"
     },
     "power": {
       "battery": "Bateria",
@@ -715,7 +735,8 @@
         "visualization-mode-wave": "Ondas",
         "visualization-mode-wave-rings": "Ondas + Anéis",
         "wave-thickness": "Largura das Ondas",
-        "widget-section": "Widget"
+        "widget-section": "Widget",
+        "show-media-controls": "Controles de Mídia"
       },
       "state": {
         "grid": "Grade"
@@ -815,7 +836,8 @@
         "objects": "Objetos",
         "people": "Pessoas",
         "symbols": "Símbolos",
-        "travel": "Viagem"
+        "travel": "Viagem",
+        "unicode": "Unicode"
       },
       "recently-used": "Usado Recentemente"
     },
@@ -906,7 +928,8 @@
   "notifications": {
     "actions": {
       "fallback": "Ação",
-      "open": "Abrir"
+      "open": "Abrir",
+      "show-in-folder": "Mostrar na pasta"
     },
     "inline-reply": {
       "button": "Responder",
@@ -1146,7 +1169,9 @@
         "unset-placeholder": "Clique para vincular…"
       },
       "list": {
-        "add-entry-placeholder": "Adicionar entrada..."
+        "add-entry-placeholder": "Adicionar entrada...",
+        "add-entry": "Adicionar entrada",
+        "drag": "Reordenar"
       },
       "path-browse": {
         "file-title": "Escolher arquivo",
@@ -1309,6 +1334,14 @@
               "colors": "Cores",
               "list": "Espaços de Trabalho",
               "pills": "Estilo de Pílula"
+            },
+            "capsule": "Cápsula",
+            "colors": "Cores",
+            "content": "Conteúdo",
+            "size-text": "Tamanho e Texto",
+            "tray": {
+              "drawer": "Gaveta",
+              "icon-overrides": "Substituições de ícones"
             }
           }
         }
@@ -1355,7 +1388,14 @@
       "merged-user-title": "Configuração de Usuário Mesclada (Recomendado)",
       "privacy-warning-description": "Ambos modos de exportação podem incluir chaves de API, senhas ou outros dados sensíveis armazenados em seu arquivo de configuração, incluindo plugins. Trate arquivos exportados como privados. Revise e remova dados sensíveis antes de compartilhar.",
       "privacy-warning-title": "Exportações podem conter segredos",
-      "title": "Exportar Configuração"
+      "title": "Exportar Configuração",
+      "credentials-blank": "Branco",
+      "credentials-blank-description": "Mantém chaves de credenciais com valores vazios para que você possa ver o preencher depois de importar.",
+      "credentials-keep": "Manter",
+      "credentials-keep-description": "Exporta credenciais como configuradas. Manter o arquivo privado.",
+      "credentials-omit": "Omitir",
+      "credentials-omit-description": "Deixa as credenciais fora do arquivo.",
+      "credentials-title": "Credenciais"
     },
     "idle": {
       "behavior": {
@@ -1497,7 +1537,8 @@
         "system": "Sistema",
         "templates": "Modelos",
         "umbriel": "Umbriel",
-        "wallpaper": "Papel de Parede"
+        "wallpaper": "Papel de Parede",
+        "lock-screen": "Tela de Bloqueio"
       }
     },
     "notifications": {
@@ -1561,7 +1602,9 @@
       },
       "layer": {
         "overlay": "Overlay",
-        "top": "Topo"
+        "top": "Topo",
+        "auto": "Auto",
+        "follow": "Seguir"
       },
       "notification-urgency": {
         "critical": "Crítica",
@@ -1594,6 +1637,32 @@
         "unit": {
           "imperial": "Imperial",
           "metric": "Métrica"
+        }
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT"
+        }
+      },
+      "screenshot": {
+        "region-modifier": {
+          "space": "Espaço"
+        }
+      },
+      "shell": {
+        "window-switcher-style": {
+          "grid": "Grade"
+        }
+      },
+      "theme": {
+        "terminal-colors": {
+          "palette": "Paleta",
+          "standard": "Padrão"
+        }
+      },
+      "wallpaper": {
+        "transition": {
+          "crt": "CRT"
         }
       }
     },
@@ -1840,6 +1909,14 @@
         "wallpaper-generation-scheme": {
           "description": "Escolher como as cores do papel de parede são convertidas em uma paleta",
           "label": "Esquema de Geração de Papel de Parede"
+        },
+        "font-scale": {
+          "description": "Fazer todo texto do Shell maior ou menor sem mudar ícones ou espaçamento",
+          "label": "Escala de Fonte"
+        },
+        "terminal-colors": {
+          "description": "Paleta corresponde as cores do terminal para o papel de parede; Padrão mantém vermelho, verde e amarelo reconhecível",
+          "label": "Cores do Terminal"
         }
       },
       "backdrop": {
@@ -2031,6 +2108,10 @@
         "widget-spacing": {
           "description": "Espaço entre os widgets da barra",
           "label": "Espaçamento dos Widgets"
+        },
+        "auto-hide-reserve-space": {
+          "description": "Com auto-ocultação ou auto-ocultação inteligente, reserve o layout somente enquanto a barra estiver visível, assim janelas ocultas usarão toda a tela",
+          "label": "Reservar Espaço Enquanto Visível"
         }
       },
       "desktop": {
@@ -2226,6 +2307,18 @@
         "show-running": {
           "description": "Mostra aplicativos abertos que não estão fixados",
           "label": "Mostra Em Execução"
+        },
+        "auto-hide-reveal-delay": {
+          "description": "Por quanto tempo o ponteiro deve ficar na canto da tela antes que a Dock revele-se; 0 revela imediatamente",
+          "label": "Atraso de Revelação"
+        },
+        "icon-saturation": {
+          "description": "Saturação de cor dos ícones de aplicações; 0 é ton de cinza",
+          "label": "Saturação de Ícone"
+        },
+        "icon-shadow": {
+          "description": "Projetar uma sombra suave seguindo a forma do ícone de cada aplicação",
+          "label": "Sombra de Ícone"
         }
       },
       "hooks": {
@@ -2359,6 +2452,18 @@
         "validate": {
           "description": "Confirme as seleções, envie as informações ou ative o item em foco",
           "label": "Confirmar"
+        },
+        "category-next": {
+          "description": "Revelar categorias do Launcher quando ocultas, então avançar para a categoria seguinte ou aba da Central de Controle ",
+          "label": "Categoria Seguinte"
+        },
+        "category-previous": {
+          "description": "Revelar categorias do Launcher quando ocultas, então retroceder para a categoria anterior ou aba da Central de Controle ",
+          "label": "Categoria Anterior"
+        },
+        "select-all": {
+          "description": "Selecionar toda a Área de Trabalho durante a captura de tela de região",
+          "label": "Selecionar Todas"
         }
       },
       "lockscreen": {
@@ -2423,6 +2528,14 @@
           "button": "Alternar Editor",
           "description": "Adicione, mova e redimensione widgets na tela de bloqueio",
           "label": "Editor de Widgets da Tela de Bloqueio"
+        },
+        "dnd": {
+          "description": "Habilitar Não Perturbe enquanto a sessão estiver trancada · o estado anterior é restaurado ao destrancar ",
+          "label": "Não Perturbe"
+        },
+        "tint-color": {
+          "description": "Cor da tonalidade do fundo da Tela de Bloqueio",
+          "label": "Cor da Tonalidade"
         }
       },
       "notifications": {
@@ -2522,6 +2635,18 @@
         "width": {
           "description": "Largura das lâminas em pixels antes de escalar",
           "label": "Largura"
+        },
+        "group-by-app": {
+          "description": "Agrupar notificações na aba de histórico por aplicação",
+          "label": "Agrupar por Aplicação"
+        },
+        "newest-on-edge": {
+          "description": "Coloque cada nova lâmina contra o canto da tela correspondente à sua posição e empurre as notificações mais antigas para fora, em vez de anexá-la ao final da pilha",
+          "label": "Lâmina Mais Recente no Canto"
+        },
+        "show-progress-bar": {
+          "description": "Mostrar a barra de progresso na lâmina de notificação do tempo restante e como um tom estático nas lâminas críticas persistentes",
+          "label": "Mostrar Barra de Progresso"
         }
       },
       "panels": {
@@ -3095,6 +3220,23 @@
         "weather-unit": {
           "description": "Sistema de unidades para exibição do clima",
           "label": "Unidades"
+        },
+        "scheduled-brightness": {
+          "description": "Ativar agenda de mudanças automáticas de brilho baseadas no nascer ou pôr do Sol",
+          "label": "Brilho Agendado"
+        },
+        "scheduled-day-brightness": {
+          "description": "Nível de brilho durante o dia",
+          "label": "Brilho Diurno"
+        },
+        "scheduled-night-brightness": {
+          "description": "Nível de brilho durante a noite",
+          "label": "Brilho Noturno"
+        },
+        "spectrum-frame-rate": {
+          "description": "Taxas maiores são mais suaves mas usam mais recursos",
+          "label": "Taxa de Frames do Visualizador",
+          "option": "{fps} FPS"
         }
       },
       "shared": {
@@ -3154,6 +3296,10 @@
         },
         "shadow-direction": {
           "label": "Direção da Sombra"
+        },
+        "colorize-icons": {
+          "description": "Colorir ícones de aplicações aqui utilizando a Cor do Ícone de Aplicativo em Aparência",
+          "label": "Colorir Ícones de Aplicativos"
         }
       },
       "shell": {
@@ -3555,6 +3701,14 @@
         "window-switcher-style": {
           "description": "Escolher o carrossel independente de profundidade ou a faixa compacta em caixa",
           "label": "Estilo do Alternador"
+        },
+        "circular-avatar": {
+          "description": "Utilizar avatares circulares no Launcher e Central de Controle;  desabilitar para seguir a curvatura dos cantos do shell",
+          "label": "Avatar Circular"
+        },
+        "screenshot-append-mode-suffix": {
+          "description": "Anexar um sufixo de modo de captura como -region, -annotated, -window ou -desktop a nomes de arquivos salvos",
+          "label": "Modo Anexar Sufixo "
         }
       },
       "system": {
@@ -3669,6 +3823,10 @@
         "transitions": {
           "description": "Efeitos disponíveis ao trocar o papel de parede (um é escolhido aleatoriamente a cada troca)",
           "label": "Efeitos de Transição"
+        },
+        "sync-transitions": {
+          "description": "Usar o mesmo efeito de transição em todos os monitores quando papéis de parede mudam",
+          "label": "Sincronizar Transição dos Monitores"
         }
       }
     },
@@ -4185,6 +4343,18 @@
           "workspace-switch": {
             "description": "Alternar para o espaço de trabalho adjacente no monitor alvo (para em ambos fins)",
             "label": "Alternar espaço de trabalho"
+          },
+          "color-pick": {
+            "description": "Selecionar uma cor da tela e copiar seu valor hex",
+            "label": "Selecionar cor"
+          },
+          "nightlight-temperature-clear": {
+            "description": "Restaurar Luz Noturna para sua temperatura agendada forçada",
+            "label": "Limpar temperatura de Luz Noturna"
+          },
+          "nightlight-temperature-set": {
+            "description": "Sobrescrever a temperatura da Luz Noturna (1000-10000 K)",
+            "label": "Definir temperatura da Luz Noturna"
           }
         },
         "default": "Padrão",
@@ -4279,7 +4449,10 @@
         "time": "Tempo",
         "workspace-label-centered": "Centralizado",
         "workspace-label-corner": "No Canto",
-        "workspace-label-inside": "Dentro da Pílula"
+        "workspace-label-inside": "Dentro da Pílula",
+        "default": "Padrão",
+        "desktop": "Área de Trabalho",
+        "symbolic": "Simbólico"
       },
       "settings": {
         "actions": {
@@ -4465,11 +4638,13 @@
           "description": "Nome do símbolo do ícone",
           "label": "Símbolo",
           "sysmon-description": "Símbolo de ícone personalizado; Deixe em branco para usar o ícone da estatística selecionada.",
-          "volume-description": "Símbolo de ícone personalizado; Deixe em branco para usar os ícones dinâmicos integrados"
+          "volume-description": "Símbolo de ícone personalizado; Deixe em branco para usar os ícones dinâmicos integrados",
+          "tray-description": "Símbolo personalizado da bandeja; deixe em branco para um chevron apontando na direção da gaveta ou da revelação da espiada"
         },
         "glyph-position": {
           "description": "Posicione o símbolo ou imagem personalizada e rótulo personalizado relativo ao valor ou visualização",
-          "label": "Posição do Símbolo"
+          "label": "Posição do Símbolo",
+          "sysmon-description": "Posicionar o símbolo ou imagem personalizada e rótulo personalizado relativo ao valor ou visualização"
         },
         "group-by-workspace": {
           "description": "Agrupe os ícones da barra de tarefas em cápsulas do espaço de trabalho quando os dados do compositor estiverem disponíveis",
@@ -4923,6 +5098,59 @@
         "workspace-label-placement": {
           "description": "No canto, centralizado na extremidade ou dentro de uma pílula",
           "label": "Posicionamento do rótulo do espaço de trabalho"
+        },
+        "circular-album-art": {
+          "description": "Desenhar a arte de álbum como um círculo comples ao invés de usar o raio da cápsula da barra",
+          "label": "Arte de Álbum Circular"
+        },
+        "colorize-icons": {
+          "description": "Colorir os ícones de aplicações deste widget utilizando a Cor do Ícone de Aplicativo em Aparência",
+          "label": "Colorir Ícones de Aplicativos"
+        },
+        "drawer-background-opacity": {
+          "description": "Opacidade do fundo do painel da gaveta desanexada",
+          "label": "Opacidade do Fundo da Gaveta"
+        },
+        "empty-label": {
+          "description": "Texto mostrado quando não há janela focada; deixe vazio para mostrar \"Não há janela ativa\"",
+          "label": "Rótulo Vazio"
+        },
+        "expand": {
+          "description": "Expandir até ocupar uma parte igual do espaço livre da faixa inicial ou final; noutros pontos, o espaçador mantém seu comprimento",
+          "label": "Expandir"
+        },
+        "hide-label-when-muted": {
+          "description": "Ocultar a porcetagem do volume enquanto o dispositivo está mutado, deixando somente o ícone de Mudo",
+          "label": "Ocultar Rótulo Enquanto Mutado"
+        },
+        "icon-override-blacklist": {
+          "description": "Lista de ícones da bandeja para serem excluídos da substituição de ícones",
+          "label": "Lista de Exceções da Substituição de Ícones"
+        },
+        "icon-type": {
+          "description": "Selecionar o tipo de ícones para usar na bandeja",
+          "label": "Tipo de ícone"
+        },
+        "peek": {
+          "description": "Mostra somente o símbolo; o valor desliza para fora enquanto o ponteiro paira sobre o widget",
+          "label": "Espiar"
+        },
+        "peek-delay-ms": {
+          "description": "Tempo do passar sobre em milissegundos antes que o valor comece a deslizar para fora; 0 revela de uma vez",
+          "label": "Atraso de Espiar"
+        },
+        "separator": {
+          "description": "Texto entre os indicadores de espaço de trabalho; deixe vazio para não usar um separador ou espaço extra",
+          "label": "Separador"
+        },
+        "separator-color": {
+          "description": "Cores utilizadas para separadores de espaços de trabalho; cores hexadecimais fixas também são suportadas",
+          "label": "Cor do Separador"
+        },
+        "workspace-monitors": {
+          "all": "Todos Monitores",
+          "description": "Escolher espaços de trabalho de quais monitores aparecem neste widget, em ordem. Deixe vazio para mostrar somente os espaços de trabalho do monitor que hospeda a barra",
+          "label": "Espaços de Trabalho dos Monitores"
         }
       },
       "types": {
@@ -4959,7 +5187,8 @@
         "volume": "Volume",
         "wallpaper": "Papel de parede",
         "weather": "Clima",
-        "workspaces": "Espaços de Trabalho"
+        "workspaces": "Espaços de Trabalho",
+        "color-picker": "Seletor de Cor"
       }
     },
     "window": {

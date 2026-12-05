@@ -76,7 +76,7 @@ namespace security {
   class SecretStoreCancellation {
   public:
     void cancel();
-    [[nodiscard]] bool cancelled() const;
+    bool cancelled() const;
 
     void setCancelCallback(const std::function<void()>& callback);
     void clearCancelCallback();
@@ -107,7 +107,7 @@ namespace security {
     SecretStoreOperation() = default;
 
     void cancel() const;
-    [[nodiscard]] bool cancelled() const;
+    bool cancelled() const;
 
   private:
     friend class SecretStore;
@@ -133,7 +133,7 @@ namespace security {
     SecretStoreOperation erase(const SecretId& id, StatusCallback callback);
     SecretStoreOperation retryAvailabilityCheck(StatusCallback callback = {});
 
-    [[nodiscard]] std::optional<SecretStoreStatus> availabilityStatus() const;
+    std::optional<SecretStoreStatus> availabilityStatus() const;
 
     void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
 

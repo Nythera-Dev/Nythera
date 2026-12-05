@@ -7,6 +7,9 @@
 #include "pipewire/sound_player.h"
 #include "render/backend/render_backend.h"
 #include "shell/workspace_map/workspace_map_window.h"
+#include "system/icon_resolver.h"
+#include "ui/app_icon_colorization.h"
+#include "ui/palette.h"
 
 #include <algorithm>
 #include <chrono>
@@ -34,10 +37,21 @@ namespace {
 
 void Application::onIconThemeChanged() {
   kLog.info("system icons changed; refreshing icon consumers");
+  updateIconColorScheme();
+  refreshIconConsumers();
+}
+
+void Application::refreshIconConsumers() {
   m_bar.reload();
   m_dock.onIconThemeChanged();
   m_panelManager.onIconThemeChanged();
   m_notificationToast.requestLayout();
+}
+
+bool Application::updateIconColorScheme() {
+  (void)m_iconColorSchemeRoots;
+  (void)m_iconColorSchemePalette;
+  return false;
 }
 
 void Application::onGraphicsReset(RenderGraphicsResetStatus status) {
@@ -75,8 +89,9 @@ void Application::recoverGraphicsAfterReset() {
     m_lockScreen.onGpuResourcesInvalidated();
     m_trayMenu.requestLayout();
     m_settingsWindow.requestRedraw();
-    if (m_workspaceMapWindow)
+    if (m_workspaceMapWindow) {
       m_workspaceMapWindow->refresh();
+    }
     m_screenCorners.requestRedraw();
     requestAllSurfacesRedraw();
     m_graphicsRecoveryAttempts = 0;

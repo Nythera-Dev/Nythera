@@ -23,7 +23,8 @@
       "default-message": "Autenticazione richiesta",
       "invalid-password": "Password non valida",
       "password-placeholder": "Password",
-      "title": "Autenticazione richiesta"
+      "title": "Autenticazione richiesta",
+      "authentication-failed": "Autenticazione fallita"
     }
   },
   "bar": {
@@ -68,7 +69,34 @@
       "tool-numbering": "Indicatore numerato (n)",
       "tool-rectangle": "Rettangolo(i) · tieni premuto Maiusc per un quadrato",
       "tool-text": "Testo (t)",
-      "undo": "Annulla (Ctrl+Z)"
+      "undo": "Annulla (Ctrl+Z)",
+      "backdrop": "Sfondo",
+      "backdrop-angle": "Angolo",
+      "backdrop-enabled": "Sfondo",
+      "backdrop-gradient": "Gradiente",
+      "backdrop-padding": "Padding",
+      "backdrop-radius": "Angoli",
+      "backdrop-shadow": "Ombra",
+      "backdrop-shadow-blur": "Blur",
+      "backdrop-shadow-offset-x": "Offset X",
+      "backdrop-shadow-offset-y": "Offset Y",
+      "backdrop-shadow-opacity": "Opacità",
+      "capture": "Cattura di nuovo",
+      "capture-window": "Cattura la finestra in focus quando apri l'editor (Ctrl+W) · scarta la modifica corrente\n",
+      "gradient-graphite": "Grafite",
+      "gradient-mint": "Mint",
+      "gradient-paper": "Carta",
+      "gradient-sky": "Cielo",
+      "gradient-sunset": "Tramonto",
+      "gradient-theme": "Tema",
+      "gradient-theme-accent": "Tema accentato",
+      "gradient-theme-soft": "Tema soft",
+      "gradient-theme-subtle": "Tema sottile",
+      "stroke": "Colore e spessore",
+      "zoom": "Zoom · Ctrl+rotellina del mouse per ingrandire, Ctrl+trascina per spostarti",
+      "zoom-in": "Zoom in (Ctrl++)",
+      "zoom-out": "Zoom out (Ctrl+-)",
+      "zoom-reset": "Adatta (Ctrl+0)"
     },
     "screenshot": {
       "annotate-export-failed": "Impossibile creare l'immagine annotata",
@@ -76,7 +104,8 @@
       "confirm-region": "{copy} per copiare · {save} per salvare · Invio o Spazio per le impostazioni predefinite · {cancel} per annullare · Trascina per riselezionare",
       "fullscreen": "Schermo intero",
       "overlay-alloc-failed": "Impossibile visualizzare l'overlay dello screenshot (memoria GPU esaurita?)",
-      "region": "Seleziona area"
+      "region": "Seleziona area",
+      "confirm-region-space": "{copy} per copiare · {save} per salvare · Invio per le impostazioni predefinite · {cancel} per annullare · Trascina per riselezionare · Tieni premuto Spazio per spostare"
     },
     "widgets": {
       "active-window": {
@@ -181,6 +210,11 @@
           "wind": "Vento"
         }
       }
+    },
+    "color-picker": {
+      "copied": "Colore copiato",
+      "copy-failed": "Impossibile copiare il colore",
+      "hint": "Fai clic, {pick} o Spazio per copiare · Scorri per ingrandire · {move} sposta di un pixel (Shift: 10) · {cancel} per annullare"
     }
   },
   "clipboard": {
@@ -222,7 +256,11 @@
       "inherit": "Eredita",
       "inherit-value": "Eredita ({value})",
       "on": "On"
-    }
+    },
+    "minimize": "Minimizza",
+    "minimized": "Minimizzato",
+    "minimized-count": "{count} minimizzato",
+    "restore": "Ripristina"
   },
   "control-center": {
     "audio": {
@@ -307,7 +345,8 @@
       "active-player": "Lettore attivo",
       "nothing-playing": "Niente in riproduzione",
       "now-playing": "In riproduzione",
-      "start-playback": "Avvia la riproduzione in un'app MPRIS"
+      "start-playback": "Avvia la riproduzione in un'app MPRIS",
+      "toggle-visualizer": "Attiva/disattiva visualizzatore"
     },
     "network": {
       "anonymous-identity": "Identità anonima (opzionale)",
@@ -351,7 +390,9 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi disattivato",
       "wifi-on": "Wi-Fi attivo",
-      "wired-connection": "Connessione cablata"
+      "wired-connection": "Connessione cablata",
+      "hotspot-active": "Il Wi-Fi sta facendo da hotspot; spegnendo il Wi-Fi si interrompe",
+      "priority": "Priorità"
     },
     "notifications": {
       "clear-all": "Cancella tutte le notifiche",
@@ -367,7 +408,13 @@
       },
       "filter-empty-body": "Nessuna notifica corrisponde a questo filtro.",
       "filter-empty-title": "Nulla qui",
-      "untitled": "Notifica senza titolo"
+      "untitled": "Notifica senza titolo",
+      "collapse": "Comprimi",
+      "collapse-group": "Comprimi gruppo",
+      "dismiss": "Scarta",
+      "dismiss-group": "Scarta gruppo",
+      "expand": "Espandi",
+      "expand-group": "Espandi gruppo"
     },
     "power": {
       "battery": "Batteria",
@@ -662,7 +709,10 @@
         "visualization-mode-wave": "Onda",
         "visualization-mode-wave-rings": "Onda + Anelli",
         "wave-thickness": "Spessore onda",
-        "widget-section": "Widget"
+        "widget-section": "Widget",
+        "network-speed-decimal-places": "Velocità di rete cifre decimali",
+        "show-events-location": "Mostra luogo evento",
+        "show-media-controls": "Controlli multimediali"
       },
       "state": {
         "grid": "Griglia"
@@ -762,7 +812,8 @@
         "objects": "Oggetti",
         "people": "Persone",
         "symbols": "Simboli",
-        "travel": "Viaggi"
+        "travel": "Viaggi",
+        "unicode": "Unicode"
       },
       "recently-used": "Usati di recente"
     },
@@ -853,7 +904,8 @@
   "notifications": {
     "actions": {
       "fallback": "Azione",
-      "open": "Apri"
+      "open": "Apri",
+      "show-in-folder": "Mostra nella cartella"
     },
     "inline-reply": {
       "button": "Rispondi",
@@ -922,7 +974,11 @@
       "screen-time-reset-success": "Cronologia utilizzo cancellata.",
       "session-bus-unavailable": "Bus di sessione non disponibile",
       "wallpaper-palette-export": "Palette personalizzata",
-      "wallpaper-palette-export-success": "\"{name}\" salvata e sorgente palette cambiata in personalizzata."
+      "wallpaper-palette-export-success": "\"{name}\" salvata e sorgente palette cambiata in personalizzata.",
+      "bluetooth": "Bluetooth",
+      "bluetooth-connect-failed-title": "Impossibile connettersi a {device}",
+      "bluetooth-connected-title": "{device} connesso",
+      "bluetooth-disconnected-title": "{device} disconnesso"
     }
   },
   "osd": {
@@ -1089,7 +1145,9 @@
         "unset-placeholder": "Clicca per assegnare..."
       },
       "list": {
-        "add-entry-placeholder": "Aggiungi voce..."
+        "add-entry-placeholder": "Aggiungi voce...",
+        "add-entry": "Aggiungi voce",
+        "drag": "Riordina"
       },
       "path-browse": {
         "file-title": "Scegli file",
@@ -1193,7 +1251,11 @@
           "title": "Gruppo capsula",
           "ungroup": "Separa gruppo",
           "widget-spacing": "Spaziatura",
-          "widget-spacing-description": "Spazio tra i widget di questo gruppo, in pixel; Auto eredita la spaziatura dei widget della barra"
+          "widget-spacing-description": "Spazio tra i widget di questo gruppo, in pixel; Auto eredita la spaziatura dei widget della barra",
+          "accordion-delay": "Ritardo di espansione",
+          "accordion-delay-description": "Millisecondi di attesa prima che il gruppo inizi a dispiegarsi (0 reazioni simultanee)",
+          "accordion-duration": "Tempo di apertura",
+          "accordion-duration-description": "Millisecondi necessari all'apertura del gruppo al passaggio del mouse (0 corrisponde a un'apertura istantanea)"
         },
         "inspector": {
           "add-instance-title": "Aggiungi nuovo widget {widget} con nome a {lane}",
@@ -1248,6 +1310,14 @@
               "colors": "Colori",
               "list": "Spazi di lavoro",
               "pills": "Stile pillola"
+            },
+            "capsule": "Capsula",
+            "colors": "Colori",
+            "content": "Contenuto",
+            "size-text": "Dimensioni e testo",
+            "tray": {
+              "drawer": "Cassetto",
+              "icon-overrides": "Override icone"
             }
           }
         }
@@ -1294,7 +1364,14 @@
       "merged-user-title": "Configurazione utente unificata (consigliata)",
       "privacy-warning-description": "Entrambe le modalità di esportazione possono includere chiavi API, password o altri dati sensibili memorizzati nella configurazione, inclusi quelli dei plugin. Tratta i file esportati come privati. Rivedi e rimuovi i dati sensibili prima di condividerli.",
       "privacy-warning-title": "Le esportazioni possono contenere segreti",
-      "title": "Esporta configurazione"
+      "title": "Esporta configurazione",
+      "credentials-blank": "Vuoto",
+      "credentials-blank-description": "Mantiene le chiavi delle credenziali con valori vuoti, in modo da poter vedere cosa inserire dopo l'importazione.",
+      "credentials-keep": "Mantieni",
+      "credentials-keep-description": "Esporta le credenziali come configurato. Mantieni il file privato.",
+      "credentials-omit": "Ometti",
+      "credentials-omit-description": "Le credenziali non vengono incluse nel file.",
+      "credentials-title": "Credenziali"
     },
     "idle": {
       "behavior": {
@@ -1322,7 +1399,10 @@
       "live-status": {
         "active": "Attivo",
         "idle-for-one": "Inattivo da 1 secondo",
-        "idle-for-seconds": "Inattivo da {seconds} secondi"
+        "idle-for-seconds": "Inattivo da {seconds} secondi",
+        "inhibit-reason-caffeine": "Caffeina",
+        "inhibit-reason-external": "sorgente esterna",
+        "inhibited": "Inibito: {inhibitors}"
       }
     },
     "navigation": {
@@ -1433,7 +1513,8 @@
         "system": "Sistema",
         "templates": "Template",
         "umbriel": "Umbriel",
-        "wallpaper": "Sfondo"
+        "wallpaper": "Sfondo",
+        "lock-screen": "Schermata di blocco"
       }
     },
     "notifications": {
@@ -1497,7 +1578,9 @@
       },
       "layer": {
         "overlay": "Overlay",
-        "top": "In alto"
+        "top": "In alto",
+        "auto": "Auto",
+        "follow": "Segui"
       },
       "notification-urgency": {
         "critical": "Critica",
@@ -1530,6 +1613,32 @@
         "unit": {
           "imperial": "Imperiale",
           "metric": "Metrico"
+        }
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT"
+        }
+      },
+      "screenshot": {
+        "region-modifier": {
+          "space": "Spazio"
+        }
+      },
+      "shell": {
+        "window-switcher-style": {
+          "grid": "Griglia"
+        }
+      },
+      "theme": {
+        "terminal-colors": {
+          "palette": "Palette",
+          "standard": "Standard"
+        }
+      },
+      "wallpaper": {
+        "transition": {
+          "crt": "CRT"
         }
       }
     },
@@ -1776,6 +1885,14 @@
         "wallpaper-generation-scheme": {
           "description": "Scegli come convertire i colori dello sfondo in una palette",
           "label": "Schema generazione sfondo"
+        },
+        "font-scale": {
+          "description": "Ingrandisci o rimpicciolisci tutto il testo della shell senza modificare icone o spaziatura",
+          "label": "Scala font"
+        },
+        "terminal-colors": {
+          "description": "La palette abbina i colori del terminale al wallpaper; la versione standard mantiene riconoscibili il rosso, il verde e il giallo",
+          "label": "Colori terminale"
         }
       },
       "backdrop": {
@@ -1963,6 +2080,14 @@
         "widget-spacing": {
           "description": "Spazio tra i widget della barra",
           "label": "Spaziatura widget"
+        },
+        "auto-hide-reserve-space": {
+          "description": "Con la funzione di nascondimento automatico o nascondimento automatico intelligente, il layout viene riservato solo quando la barra è visibile, in modo che le finestre nascoste utilizzino l'intero schermo",
+          "label": "Riservare lo spazio mentre è visibile"
+        },
+        "dead-zone-click-through": {
+          "description": "Fa in modo che i clic sulle parti della barra non coperte da widget raggiungano la finestra sottostante; le azioni nella dead zone non vengono più eseguite",
+          "label": "Click attraverso"
         }
       },
       "desktop": {
@@ -2154,6 +2279,18 @@
         "show-running": {
           "description": "Mostra applicazioni in esecuzione non fissate",
           "label": "Mostra in esecuzione"
+        },
+        "auto-hide-reveal-delay": {
+          "label": "Ritardo reveal"
+        },
+        "compositor-blur": {
+          "label": "Blur compositor"
+        },
+        "icon-saturation": {
+          "label": "Saturazione icona"
+        },
+        "icon-shadow": {
+          "label": "Ombra icona"
         }
       },
       "hooks": {
@@ -2444,6 +2581,9 @@
         "width": {
           "description": "Larghezza del toast in pixel prima del ridimensionamento",
           "label": "Larghezza"
+        },
+        "history-storage": {
+          "button": "Riprova"
         }
       },
       "panels": {
@@ -2985,6 +3125,9 @@
         "weather-unit": {
           "description": "Unità di misura per la visualizzazione dei dati meteo",
           "label": "Unità"
+        },
+        "spectrum-frame-rate": {
+          "option": "{fps} FPS"
         }
       },
       "shared": {
@@ -3429,6 +3572,9 @@
         "window-switcher-style": {
           "description": "Scegli tra il carosello a profondità libera o la striscia compatta in scatola.",
           "label": "Stile switcher"
+        },
+        "screenshot-quality": {
+          "label": "Qualità"
         }
       },
       "system": {
@@ -4961,5 +5107,29 @@
     "empty": "Nessuna finestra aperta",
     "hint": "Tab · Maiusc+Tab · Tasti freccia · Rilascia il modificatore di scelta rapida per cambiare · Esc per annullare",
     "title": "Finestre"
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "Sincronizzazione: connessione...",
+      "downloading": "Sincronizzazione: download eventi...",
+      "failed": "Sincronizzazione fallita: {reason}",
+      "failure": {
+        "access-denied": "Il server ha negato l'accesso alla risorsa.",
+        "authentication": "Il server ha rifiutato il nome utente o la password.",
+        "client-certificate": "Impossibile leggere il certificato client o il file chiave.",
+        "configuration": "Le impostazioni dell'account sono incomplete.",
+        "credentials": "Per questo account non è memorizzata alcuna password, oppure non è possibile leggerla.",
+        "credentials-locked": "Il portachiavi contenente le credenziali è bloccato; sbloccalo e riprova.",
+        "google-authorization": "L'autorizzazione Google è mancante o revocata; riconnetti l'account.",
+        "invalid-response": "Non è stato possibile leggere la risposta del server.",
+        "network": "Il server non è raggiungibile.",
+        "no-calendars": "Non è stato trovato nessun calendario con eventi ",
+        "not-found": "Nessun calendario è stato trovato all'indirizzo configurato.",
+        "server": "Il server ha segnalato un errore.",
+        "timeout": "Il server ha impiegato troppo tempo a rispondere."
+      },
+      "not-synced": "Non ancora sincronizzato",
+      "synced": "Sincronizzato {when}"
+    }
   }
 }

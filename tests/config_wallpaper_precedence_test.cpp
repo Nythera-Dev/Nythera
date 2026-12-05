@@ -1,5 +1,6 @@
 #include "config/config_service.h"
 #include "config/config_types.h"
+#include "core/files/resource_paths.h"
 #include "core/toml.h"
 #include "test_isolation.h"
 
@@ -12,13 +13,47 @@
 #include <string_view>
 
 namespace {
-
   int g_failures = 0;
 
   void expect(bool condition, std::string_view message) {
     if (!condition) {
       std::println(stderr, "config_wallpaper_precedence_test: FAIL: {}", message);
       ++g_failures;
+    }
+  }
+
+  void checkBundledWallpaperRemainsFallback() {
+    const nythera::test::ScopedTestEnv env({.prefix = "nythera-wallpaper-fallback"});
+    const auto configPath = env.config() / "nythera" / "shell" / "config.toml";
+    std::filesystem::create_directories(configPath.parent_path());
+    const auto bundled = paths::assetPath("nythera-wallpaper.jpeg").string();
+    TEST_CHECK(std::filesystem::exists(bundled));
+    {
+      ConfigService config;
+      TEST_CHECK(config.getWallpaperPath("DP-1") == bundled);
+      TEST_CHECK(config.markSetupWizardCompleted());
+      TEST_CHECK(config.getDefaultWallpaperPath() == bundled);
+      TEST_CHECK(config.getPaletteWallpaperPath() == bundled);
+      TEST_CHECK(config.getGreeterSyncWallpaperPath() == bundled);
+      TEST_CHECK(!config.hasOverride({"wallpaper", "last", "path"}));
+      TEST_CHECK(config.setOverride({"accessibility", "ui_scale"}, 1.25));
+    }
+    {
+      ConfigService config;
+      TEST_CHECK(config.getWallpaperPath("DP-1") == bundled);
+      {
+        std::ofstream out(configPath);
+        out << "[wallpaper.default]\npath = \"/tmp/declared.png\"\n";
+      }
+      config.forceReload();
+      TEST_CHECK(config.getWallpaperPath("DP-1") == bundled);
+      config.setWallpaperPath(std::nullopt, "/tmp/picked.png");
+      config.forceReload();
+      TEST_CHECK(config.getWallpaperPath("DP-1") == "/tmp/picked.png");
+    }
+    {
+      ConfigService config;
+      TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/picked.png");
     }
   }
 
@@ -123,12 +158,12 @@ namespace {
     );
 
     ConfigService config;
-    expect(config.config().theme.mode == ThemeMode::Dark, "global theme mode was not read");
+    TEST_CHECK(config.config().theme.mode == ThemeMode::Dark);
 
     config.addWallpaperFavorite("/tmp/bookmark.png");
     config.forceReload();
     const WallpaperFavorite* bookmark = config.wallpaperFavorite("/tmp/bookmark.png");
-    expect(bookmark != nullptr && !bookmark->themeMode.has_value(), "path-only favorite gained a theme mode");
+    TEST_CHECK(bookmark != nullptr && !bookmark->themeMode.has_value());
 
     config.applyWallpaperSelection(std::nullopt, "/tmp/bookmark.png", bookmark, {});
     expect(config.config().theme.mode == ThemeMode::Dark, "path-only favorite changed the global theme mode");
@@ -151,16 +186,41 @@ namespace {
     );
   }
 
+  void checkFavoriteKeepsConfiguredPathOnSave() {
+    const nythera::test::ScopedTestEnv env({.prefix = "nythera-favorite-path"});
+    const auto configPath = env.config() / "nythera" / "shell" / "config.toml";
+    const auto pictures = env.home() / "pictures";
+    const nythera::test::ScopedEnvVar pictureDir("NYTHERA_WP_TEST", pictures.string());
+    writeFile(
+        configPath,
+        "[[wallpaper.favorite]]\npath = \"~/pics/tilde.png\"\n"
+        "[[wallpaper.favorite]]\npath = \"$NYTHERA_WP_TEST/env.png\"\n"
+        "palette_source = \"custom\"\ncustom_palette = \"Scarlet-Protocol\"\n"
+    );
+    ConfigService config;
+    TEST_CHECK(config.isWallpaperFavorite((env.home() / "pics/tilde.png").string()));
+    const auto* formerScarlet = config.wallpaperFavorite((pictures / "env.png").string());
+    TEST_CHECK(formerScarlet != nullptr && formerScarlet->paletteSource == PaletteSource::Builtin);
+    TEST_CHECK(formerScarlet->builtinPalette == "nythera");
+    config.addWallpaperFavorite((pictures / "starred.png").string());
+    const auto saved = toml::parse_file(configPath.string());
+    const auto* favorites = saved["wallpaper"]["favorite"].as_array();
+    TEST_CHECK(favorites != nullptr && favorites->size() == 3);
+    TEST_CHECK((*favorites)[0].as_table()->get("path")->value<std::string>() == "~/pics/tilde.png");
+    TEST_CHECK((*favorites)[1].as_table()->get("path")->value<std::string>() == "$NYTHERA_WP_TEST/env.png");
+  }
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  TEST_CHECK(argc == 2);
+  const nythera::test::ScopedEnvVar assets("NYTHERA_ASSETS_DIR", argv[1]);
+  checkBundledWallpaperRemainsFallback();
   checkConfigSurvivesDirectWrite();
   checkDirectWallpaperUpdateAndFallback();
   checkDirectoryExpandsEnvVars();
   checkFavoriteThemeModeOverride();
+  checkFavoriteKeepsConfiguredPathOnSave();
 
-  if (g_failures == 0) {
-    std::println("config_wallpaper_precedence_test: all checks passed");
-  }
   return g_failures == 0 ? 0 : 1;
 }

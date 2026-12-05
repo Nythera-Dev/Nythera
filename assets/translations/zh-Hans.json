@@ -23,7 +23,8 @@
       "default-message": "需要身份验证",
       "invalid-password": "密码无效",
       "password-placeholder": "密码",
-      "title": "需要身份验证"
+      "title": "需要身份验证",
+      "authentication-failed": "身份验证失败"
     }
   },
   "bar": {
@@ -68,7 +69,34 @@
       "tool-numbering": "序号（N）",
       "tool-rectangle": "矩形（S）· 按住 Shift 绘制正方形",
       "tool-text": "文本（T）",
-      "undo": "撤销（Ctrl+Z）"
+      "undo": "撤销（Ctrl+Z）",
+      "backdrop": "背景",
+      "backdrop-angle": "角度",
+      "backdrop-enabled": "背景",
+      "backdrop-gradient": "渐变",
+      "backdrop-padding": "内边距",
+      "backdrop-radius": "圆角",
+      "backdrop-shadow": "阴影",
+      "backdrop-shadow-blur": "模糊",
+      "backdrop-shadow-offset-x": "X 轴偏移",
+      "backdrop-shadow-offset-y": "Y 轴偏移",
+      "backdrop-shadow-opacity": "不透明度",
+      "capture": "重新截取",
+      "capture-window": "截取当前聚焦窗口（Ctrl+W）· 放弃当前编辑",
+      "gradient-graphite": "石墨",
+      "gradient-mint": "薄荷",
+      "gradient-paper": "纸张",
+      "gradient-sky": "天空",
+      "gradient-sunset": "日落",
+      "gradient-theme": "主题色",
+      "gradient-theme-accent": "主题强调色",
+      "gradient-theme-soft": "主题柔和色",
+      "gradient-theme-subtle": "主题淡雅色",
+      "stroke": "颜色与粗细",
+      "zoom": "缩放 · Ctrl+滚轮缩放，Ctrl+拖动平移",
+      "zoom-in": "放大（Ctrl++）",
+      "zoom-out": "缩小（Ctrl+-）",
+      "zoom-reset": "适应视图（Ctrl+0）"
     },
     "screenshot": {
       "annotate-export-failed": "无法生成标注后的图像",
@@ -76,7 +104,8 @@
       "confirm-region": "{copy} 复制 · {save} 保存 · Enter/Space 执行默认操作 · {cancel} 取消 · 拖动重新框选",
       "fullscreen": "全屏",
       "overlay-alloc-failed": "无法显示截图界面（GPU 显存不足？）",
-      "region": "选择区域"
+      "region": "选择区域",
+      "confirm-region-space": "{copy} 复制 · {save} 保存 · Enter 默认操作 · {cancel} 取消 · 拖动重选 · 按住 Space 移动"
     },
     "widgets": {
       "active-window": {
@@ -181,6 +210,11 @@
           "wind": "风速"
         }
       }
+    },
+    "color-picker": {
+      "copied": "已复制颜色",
+      "copy-failed": "无法复制颜色",
+      "hint": "点击、{pick}/Space 复制 · 滚轮缩放 · {move} 移动 1 像素（Shift：10）· {cancel} 取消"
     }
   },
   "clipboard": {
@@ -356,7 +390,9 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi 已关闭",
       "wifi-on": "Wi-Fi 已开启",
-      "wired-connection": "有线连接"
+      "wired-connection": "有线连接",
+      "hotspot-active": "Wi-Fi 热点已启用；关闭 Wi-Fi 将同时停用热点",
+      "priority": "优先级"
     },
     "notifications": {
       "clear-all": "清除所有通知",
@@ -372,7 +408,13 @@
       },
       "filter-empty-body": "没有符合当前筛选条件的通知。",
       "filter-empty-title": "暂无内容",
-      "untitled": "无标题通知"
+      "untitled": "无标题通知",
+      "collapse": "收起",
+      "collapse-group": "收起分组",
+      "dismiss": "清除",
+      "dismiss-group": "清除分组",
+      "expand": "展开",
+      "expand-group": "展开分组"
     },
     "power": {
       "battery": "电池",
@@ -668,7 +710,9 @@
         "visualization-mode-wave": "波浪",
         "visualization-mode-wave-rings": "波浪 + 圆环",
         "wave-thickness": "波浪厚度",
-        "widget-section": "小组件"
+        "widget-section": "小组件",
+        "show-events-location": "显示日程地点",
+        "show-media-controls": "媒体控制"
       },
       "state": {
         "grid": "网格"
@@ -768,7 +812,8 @@
         "objects": "物品",
         "people": "人物",
         "symbols": "符号",
-        "travel": "旅行"
+        "travel": "旅行",
+        "unicode": "Unicode"
       },
       "recently-used": "最近使用"
     },
@@ -859,7 +904,8 @@
   "notifications": {
     "actions": {
       "fallback": "操作",
-      "open": "打开"
+      "open": "打开",
+      "show-in-folder": "在文件夹中显示"
     },
     "inline-reply": {
       "button": "回复",
@@ -1099,7 +1145,9 @@
         "unset-placeholder": "点击绑定…"
       },
       "list": {
-        "add-entry-placeholder": "添加项目…"
+        "add-entry-placeholder": "添加项目…",
+        "add-entry": "添加项目",
+        "drag": "重新排序"
       },
       "path-browse": {
         "file-title": "选择文件",
@@ -1262,6 +1310,14 @@
               "colors": "颜色",
               "list": "工作区",
               "pills": "胶囊样式"
+            },
+            "capsule": "胶囊",
+            "colors": "颜色",
+            "content": "内容",
+            "size-text": "大小与文字",
+            "tray": {
+              "drawer": "抽屉",
+              "icon-overrides": "图标覆盖"
             }
           }
         }
@@ -1308,7 +1364,14 @@
       "merged-user-title": "合并用户配置（推荐）",
       "privacy-warning-description": "两种导出模式都可能包含存储在配置中的 API 密钥、密码或其他敏感数据（包括由插件存储的数据）。请妥善保管导出的文件，分享前请仔细检查并移除敏感数据。",
       "privacy-warning-title": "导出可能包含机密信息",
-      "title": "导出配置"
+      "title": "导出配置",
+      "credentials-blank": "留空",
+      "credentials-blank-description": "保留凭据字段但将值留空，以便导入后查看需要填写的内容。",
+      "credentials-keep": "保留",
+      "credentials-keep-description": "按当前配置导出凭据。请妥善保管文件。",
+      "credentials-omit": "排除",
+      "credentials-omit-description": "导出文件中不包含凭据。",
+      "credentials-title": "凭据"
     },
     "idle": {
       "behavior": {
@@ -1336,7 +1399,10 @@
       "live-status": {
         "active": "活跃中",
         "idle-for-one": "已空闲 1 秒",
-        "idle-for-seconds": "已空闲 {seconds} 秒"
+        "idle-for-seconds": "已空闲 {seconds} 秒",
+        "inhibit-reason-caffeine": "保持唤醒",
+        "inhibit-reason-external": "外部来源",
+        "inhibited": "已阻止空闲：{inhibitors}"
       }
     },
     "navigation": {
@@ -1447,7 +1513,8 @@
         "system": "系统",
         "templates": "模板",
         "umbriel": "Umbriel",
-        "wallpaper": "壁纸"
+        "wallpaper": "壁纸",
+        "lock-screen": "锁屏"
       }
     },
     "notifications": {
@@ -1511,7 +1578,9 @@
       },
       "layer": {
         "overlay": "Overlay",
-        "top": "Top"
+        "top": "Top",
+        "auto": "自动",
+        "follow": "跟随"
       },
       "notification-urgency": {
         "critical": "重要",
@@ -1544,6 +1613,32 @@
         "unit": {
           "imperial": "英制",
           "metric": "公制"
+        }
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT"
+        }
+      },
+      "screenshot": {
+        "region-modifier": {
+          "space": "Space"
+        }
+      },
+      "shell": {
+        "window-switcher-style": {
+          "grid": "网格"
+        }
+      },
+      "theme": {
+        "terminal-colors": {
+          "palette": "配色方案",
+          "standard": "标准"
+        }
+      },
+      "wallpaper": {
+        "transition": {
+          "crt": "CRT"
         }
       }
     },
@@ -1790,6 +1885,14 @@
         "wallpaper-generation-scheme": {
           "description": "选择从壁纸生成配色的方案",
           "label": "壁纸取色方案"
+        },
+        "font-scale": {
+          "description": "放大或缩小所有 Shell 文字，而不改变图标或间距",
+          "label": "字体缩放"
+        },
+        "terminal-colors": {
+          "description": "“配色方案”使终端颜色与壁纸匹配；“标准”保持红、绿、黄三色清晰可辨",
+          "label": "终端配色"
         }
       },
       "backdrop": {
@@ -1981,6 +2084,10 @@
         "widget-spacing": {
           "description": "状态栏小组件之间的间距",
           "label": "小组件间距"
+        },
+        "auto-hide-reserve-space": {
+          "description": "自动隐藏或智能隐藏时，仅在状态栏可见时预留空间，隐藏后窗口可延伸至原状态栏区域",
+          "label": "仅在可见时保留空间"
         }
       },
       "desktop": {
@@ -2172,6 +2279,22 @@
         "show-running": {
           "description": "显示正在运行但未固定的应用",
           "label": "显示运行中的应用"
+        },
+        "auto-hide-reveal-delay": {
+          "description": "鼠标指针在屏幕边缘停留指定时长后显示 Dock；设为 0 时立即显示",
+          "label": "显示延迟"
+        },
+        "compositor-blur": {
+          "description": "合成器支持背景模糊时，允许其模糊 Dock 后方内容",
+          "label": "合成器模糊"
+        },
+        "icon-saturation": {
+          "description": "应用图标的色彩饱和度；0 表示灰度",
+          "label": "图标饱和度"
+        },
+        "icon-shadow": {
+          "description": "按每个应用图标的形状投射柔和阴影",
+          "label": "图标阴影"
         }
       },
       "hooks": {
@@ -2305,6 +2428,18 @@
         "validate": {
           "description": "确认选择、提交输入或触发焦点项",
           "label": "确认"
+        },
+        "category-next": {
+          "description": "启动器类别隐藏时先将其展开，再循环切换到下一个类别或控制中心选项卡",
+          "label": "下一类别"
+        },
+        "category-previous": {
+          "description": "启动器类别隐藏时先将其展开，再循环切换到上一个类别或控制中心选项卡",
+          "label": "上一类别"
+        },
+        "select-all": {
+          "description": "区域截图时选中整个桌面",
+          "label": "全选"
         }
       },
       "lockscreen": {
@@ -2369,6 +2504,14 @@
           "button": "开启/关闭编辑器",
           "description": "在锁屏上添加、移动和调整小组件大小",
           "label": "锁屏小组件编辑器"
+        },
+        "dnd": {
+          "description": "会话锁定时开启勿扰模式；解锁后恢复原有状态",
+          "label": "勿扰模式"
+        },
+        "tint-color": {
+          "description": "锁屏背景上叠加的颜色",
+          "label": "叠加颜色"
         }
       },
       "notifications": {
@@ -2462,6 +2605,24 @@
         "width": {
           "description": "缩放前 Toast 通知的宽度（像素）",
           "label": "宽度"
+        },
+        "group-by-app": {
+          "description": "在历史选项卡中按应用分组通知",
+          "label": "按应用分组"
+        },
+        "history-storage": {
+          "button": "重试",
+          "description-recovery": "已保存的通知历史记录验证失败或已损坏；请恢复正确密钥后重试，或重置私密存储",
+          "description-unavailable": "加密的通知历史记录未打开，因此通知仅在本次会话中保留；请解锁私密存储或恢复配置的密钥后重试",
+          "label": "通知历史存储"
+        },
+        "newest-on-edge": {
+          "description": "将每个新 Toast 通知紧贴其所在位置对应的屏幕边缘，并推开旧通知，而不是追加到通知堆叠的末端",
+          "label": "最新 Toast 通知贴边"
+        },
+        "show-progress-bar": {
+          "description": "在 Toast 通知上显示剩余超时时间的进度条；常驻的重要 Toast 通知将进度条显示为静态强调色",
+          "label": "显示进度条"
         }
       },
       "panels": {
@@ -2748,6 +2909,10 @@
         "wallpaper-show-names": {
           "description": "在壁纸选择器中为每个缩略图标注文件名",
           "label": "显示文件名"
+        },
+        "launcher-show-navigation-labels": {
+          "description": "空间允许时，在“最近使用”“已固定”“全部”“类别”和“搜索源”图标旁显示文字",
+          "label": "显示导航标签"
         }
       },
       "power": {
@@ -3019,6 +3184,35 @@
         "weather-unit": {
           "description": "天气显示的单位制",
           "label": "单位"
+        },
+        "calendar-hide-past-events": {
+          "description": "在日程列表中隐藏今天已结束的日程；关闭后显示所有过往日程",
+          "label": "隐藏已结束日程"
+        },
+        "calendar-past-events-threshold": {
+          "description": "启用“隐藏已结束日程”时，今天的日程结束后仍保留显示的分钟数（设为 0 时立即隐藏）",
+          "label": "已结束日程保留时间"
+        },
+        "calendar-show-events-location": {
+          "description": "在日程列表中每项日程的时间下方显示地点",
+          "label": "显示日程地点"
+        },
+        "scheduled-brightness": {
+          "description": "根据日出/日落时间表自动调整亮度",
+          "label": "定时亮度"
+        },
+        "scheduled-day-brightness": {
+          "description": "白天时段的目标亮度",
+          "label": "白天亮度"
+        },
+        "scheduled-night-brightness": {
+          "description": "夜间时段的目标亮度",
+          "label": "夜间亮度"
+        },
+        "spectrum-frame-rate": {
+          "description": "帧率越高越流畅，但资源占用也越高",
+          "label": "频谱可视化帧率",
+          "option": "{fps} FPS"
         }
       },
       "shared": {
@@ -3078,6 +3272,10 @@
         },
         "shadow-direction": {
           "label": "阴影方向"
+        },
+        "colorize-icons": {
+          "description": "使用“外观”中设置的“应用图标颜色”为应用图标着色",
+          "label": "应用图标着色"
         }
       },
       "shell": {
@@ -3471,6 +3669,18 @@
         "window-switcher-style": {
           "description": "选择独立的立体轮播或带边框的紧凑排列",
           "label": "切换器样式"
+        },
+        "circular-avatar": {
+          "description": "在启动器和控制中心使用圆形头像；禁用后跟随 Shell 的圆角半径",
+          "label": "圆形头像"
+        },
+        "osd-kinds-media-volume": {
+          "description": "媒体播放器音量变化时显示 OSD 弹窗",
+          "label": "媒体音量"
+        },
+        "screenshot-append-mode-suffix": {
+          "description": "在保存的文件名后追加截图模式后缀，例如 -region、-annotated、-window 或 -desktop",
+          "label": "追加模式后缀"
         }
       },
       "system": {
@@ -3581,6 +3791,14 @@
         "transitions": {
           "description": "切换壁纸时可用的效果（随机选择一种）",
           "label": "过渡效果"
+        },
+        "automation-pause-on-fullscreen": {
+          "description": "窗口全屏时暂停壁纸轮换",
+          "label": "全屏时暂停"
+        },
+        "sync-transitions": {
+          "description": "切换壁纸时在所有屏幕上使用相同的过渡效果",
+          "label": "跨屏幕同步过渡"
         }
       }
     },
@@ -4097,6 +4315,18 @@
           "workspace-switch": {
             "description": "切换到指定屏幕上的相邻工作区（到达两端时停止）",
             "label": "切换工作区"
+          },
+          "color-pick": {
+            "description": "从屏幕拾取颜色并复制十六进制值",
+            "label": "取色"
+          },
+          "nightlight-temperature-clear": {
+            "description": "将夜间模式恢复为计划或强制的色温",
+            "label": "清除夜间模式色温"
+          },
+          "nightlight-temperature-set": {
+            "description": "覆盖夜间模式色温（1000-10000 K）",
+            "label": "设置夜间模式色温"
           }
         },
         "default": "默认",
@@ -4191,7 +4421,10 @@
         "time": "时间",
         "workspace-label-centered": "居中",
         "workspace-label-corner": "角落",
-        "workspace-label-inside": "胶囊内部"
+        "workspace-label-inside": "胶囊内部",
+        "default": "默认",
+        "desktop": "桌面",
+        "symbolic": "符号"
       },
       "settings": {
         "actions": {
@@ -4377,11 +4610,13 @@
           "description": "图标名称",
           "label": "图标",
           "sysmon-description": "自定义图标；留空时使用所选统计项对应的图标",
-          "volume-description": "自定义图标；留空时使用内置的动态图标"
+          "volume-description": "自定义图标；留空时使用内置的动态图标",
+          "tray-description": "自定义托盘图标；留空时显示指向抽屉或悬停展开方向的箭头"
         },
         "glyph-position": {
           "description": "图标、自定义图片或自定义标签相对于数值或图表的排列顺序",
-          "label": "图标位置"
+          "label": "图标位置",
+          "sysmon-description": "将图标或自定义图片和自定义标签置于数值或可视化图形的前方或后方"
         },
         "group-by-workspace": {
           "description": "可获取合成器数据时，按工作区将任务栏图标分组到胶囊中",
@@ -4819,6 +5054,75 @@
         "workspace-label-placement": {
           "description": "显示在角落、边缘居中或胶囊内部",
           "label": "工作区标签位置"
+        },
+        "circular-album-art": {
+          "description": "将专辑封面绘制为正圆形，而不是使用状态栏胶囊圆角",
+          "label": "圆形专辑封面"
+        },
+        "colorize-icons": {
+          "description": "使用“外观”中设置的“应用图标颜色”为应用图标着色",
+          "label": "应用图标着色"
+        },
+        "drawer-background-opacity": {
+          "description": "独立抽屉面板的背景不透明度",
+          "label": "抽屉背景不透明度"
+        },
+        "empty-label": {
+          "description": "无焦点窗口时显示的文本；留空时显示“无活动窗口”",
+          "label": "空标签"
+        },
+        "expand": {
+          "description": "在起始或末端区域均分剩余空间；在其他区域保持原有长度",
+          "label": "扩展"
+        },
+        "hide-label-when-muted": {
+          "description": "设备静音时隐藏音量百分比，仅保留静音图标",
+          "label": "静音时隐藏标签"
+        },
+        "icon-override-blacklist": {
+          "description": "从图标覆盖中排除的托盘图标",
+          "label": "图标覆盖排除列表"
+        },
+        "icon-type": {
+          "description": "选择托盘使用的图标类型",
+          "label": "图标类型"
+        },
+        "peek": {
+          "description": "仅显示图标；悬停小组件时展开其余内容",
+          "label": "悬停展开"
+        },
+        "peek-delay-ms": {
+          "description": "内容展开前的悬停时间（毫秒）；设为 0 时立即展开",
+          "label": "展开延迟"
+        },
+        "prefer-symbolic-icons": {
+          "description": "优先使用当前图标主题中的 -symbolic 变体；不可用时回退到常规应用图标",
+          "label": "优先使用符号图标"
+        },
+        "separator": {
+          "description": "工作区指示器之间的文本；留空时不显示分隔符或额外间距",
+          "label": "分隔符"
+        },
+        "separator-color": {
+          "description": "工作区分隔符的颜色；支持固定的十六进制颜色值",
+          "label": "分隔符颜色"
+        },
+        "show-cpu-cores": {
+          "description": "将单个 CPU 仪表替换为每个逻辑核心一个小仪表",
+          "label": "显示各核心使用率"
+        },
+        "workspace-group-active-border-color": {
+          "description": "活动工作区的边框颜色",
+          "label": "活动边框颜色"
+        },
+        "workspace-group-inactive-border-color": {
+          "description": "非活动工作区的边框颜色",
+          "label": "非活动边框颜色"
+        },
+        "workspace-monitors": {
+          "all": "所有屏幕",
+          "description": "按顺序选择显示工作区的屏幕；留空时仅显示状态栏所在屏幕的工作区",
+          "label": "工作区屏幕"
         }
       },
       "types": {
@@ -4855,7 +5159,8 @@
         "volume": "音量",
         "wallpaper": "壁纸",
         "weather": "天气",
-        "workspaces": "工作区"
+        "workspaces": "工作区",
+        "color-picker": "取色器"
       }
     },
     "window": {
@@ -5008,5 +5313,29 @@
     "empty": "没有打开的窗口",
     "hint": "Tab · Shift+Tab · 方向键 · 松开修饰键切换 · Esc 取消",
     "title": "窗口"
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "正在同步：连接中…",
+      "downloading": "正在同步：下载日程…",
+      "failed": "同步失败：{reason}",
+      "failure": {
+        "access-denied": "服务器拒绝访问该资源。",
+        "authentication": "用户名或密码被服务器拒绝。",
+        "client-certificate": "无法读取客户端证书或密钥文件。",
+        "configuration": "账户设置不完整。",
+        "credentials": "此账户未保存密码或无法读取密码。",
+        "credentials-locked": "存储凭据的密钥环已锁定；请解锁后重试。",
+        "google-authorization": "Google 授权缺失或已被撤销；请重新连接账户。",
+        "invalid-response": "无法读取服务器响应。",
+        "network": "无法连接到服务器。",
+        "no-calendars": "未找到包含日程的日历。",
+        "not-found": "在配置的地址中未找到日历。",
+        "server": "服务器报告错误。",
+        "timeout": "服务器响应超时。"
+      },
+      "not-synced": "尚未同步",
+      "synced": "已同步：{when}"
+    }
   }
 }

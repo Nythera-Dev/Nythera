@@ -257,6 +257,7 @@ foreach protocol : [
   ['wlr-gamma-control-unstable-v1', 'protocols/wlr-gamma-control-unstable-v1.xml'],
   ['wlr-screencopy-unstable-v1', 'protocols/wlr-screencopy-unstable-v1.xml'],
   ['wlr-output-management-unstable-v1', 'protocols/wlr-output-management-unstable-v1.xml'],
+  ['wlr-output-power-management-unstable-v1', 'protocols/wlr-output-power-management-unstable-v1.xml'],
 ]
   name = protocol[0]
   xml = protocol[1]
@@ -275,20 +276,33 @@ foreach protocol : [
 endforeach
 
 _nythera_shell_sources = files(
-  'src/ui/controls/pixel_stream_view.cpp',
-  'src/ui/ui_tree_reconciler.cpp',
-  'src/wayland/hyprland/focus_grab_service.cpp',
-  'src/shell/wayland/shell_wayland_connection.cpp',
+  'src/scripting/ui/pixel_stream_view.cpp',
+  'src/scripting/ui/ui_tree_reconciler.cpp',
+  'src/shell/wayland/hyprland/focus_grab_service.cpp',
   'src/compositors/compositor_detect.cpp',
   'src/security/encrypted_file_store.cpp',
   'src/security/secret_store.cpp',
   'src/security/secure_buffer.cpp',
   'src/security/storage_key_provider.cpp',
-  'src/wayland/clipboard_service.cpp',
-  'src/wayland/virtual_keyboard_service.cpp',
-  'src/wayland/wayland_toplevels.cpp',
-  'src/wayland/ext_foreign_toplevels.cpp',
-  'src/wayland/wayland_workspaces.cpp',
+  'src/shell/wayland/background_effect_globals.cpp',
+  'src/shell/wayland/capture_globals.cpp',
+  'src/shell/wayland/clipboard_globals.cpp',
+  'src/shell/wayland/clipboard_service.cpp',
+  'src/shell/wayland/clipboard_thumbnailer.cpp',
+  'src/shell/wayland/compositor_globals.cpp',
+  'src/shell/wayland/ext_foreign_toplevels.cpp',
+  'src/shell/wayland/foreign_toplevels.cpp',
+  'src/shell/wayland/layer_shell.cpp',
+  'src/shell/wayland/layer_surface.cpp',
+  'src/shell/wayland/output_management_globals.cpp',
+  'src/shell/wayland/output_power_globals.cpp',
+  'src/shell/wayland/output_probe.cpp',
+  'src/shell/wayland/shell_globals.cpp',
+  'src/shell/wayland/virtual_keyboard_service.cpp',
+  'src/shell/wayland/wayland_toplevels.cpp',
+  'src/compositors/compositor_event_subscriptions.cpp',
+  'src/compositors/unix_socket.cpp',
+  'src/compositors/wayland_workspaces.cpp',
   'src/system/compositor_label.cpp',
   'src/system/distro_info.cpp',
   'src/theme/builtin_templates.cpp',
@@ -360,6 +374,8 @@ _nythera_shell_sources = files(
   'src/dbus/network/network_display.cpp',
   'src/dbus/network/network_manager_service.cpp',
   'src/dbus/network/network_secret_agent.cpp',
+  'src/dbus/network/network_secret_keyring.cpp',
+  'src/dbus/network/vpn_auth_dialog.cpp',
   'src/dbus/network/wpa_supplicant_service.cpp',
   'src/dbus/polkit/polkit_agent.cpp',
   'src/dbus/polkit/polkit_session_support.cpp',
@@ -403,6 +419,7 @@ _nythera_shell_sources = files(
   'src/notification/job_progress.cpp',
   'src/notification/notification_display_name.cpp',
   'src/notification/notification_history_store.cpp',
+  'src/notification/notification_image.cpp',
   'src/pipewire/pipewire_service.cpp',
   'src/pipewire/pipewire_error.cpp',
   'src/pipewire/audio_glyphs.cpp',
@@ -445,6 +462,7 @@ _nythera_shell_sources = files(
   'src/shell/dock/dock_geometry.cpp',
   'src/shell/dock/dock_instance.cpp',
   'src/shell/dock/dock_items.cpp',
+  'src/shell/dock/icon_shadow.cpp',
   'src/shell/dock/dock_model.cpp',
   'src/shell/dock/pinned_apps.cpp',
   'src/shell/desktop/desktop_widget.cpp',
@@ -490,6 +508,7 @@ _nythera_shell_sources = files(
   'src/shell/launcher/launcher_panel.cpp',
   'src/shell/switcher/window_switcher.cpp',
   'src/shell/switcher/window_switcher_style.cpp',
+  'src/shell/switcher/window_switcher_grid_style.cpp',
   'src/shell/switcher/window_switcher_carousel_style.cpp',
   'src/shell/switcher/window_switcher_compact_style.cpp',
   'src/shell/switcher/window_switcher_icons_style.cpp',
@@ -569,6 +588,11 @@ _nythera_shell_sources = files(
   'src/shell/wallpaper/panel/wallpaper_panel.cpp',
   'src/shell/wallpaper/panel/wallpaper_scanner.cpp',
   'src/shell/wallpaper/panel/wallpaper_tile.cpp',
+  'src/shell/render/wallpaper_mask_node.cpp',
+  'src/shell/render/weather_effect_node.cpp',
+  'src/shell/render/weather_effect_rain_simulation.cpp',
+  'src/shell/render/weather_effect_snow_simulation.cpp',
+  'src/shell/render/programs/weather_effect_program.cpp',
   'src/shell/keyboard_layout_label.cpp',
   'src/shell/bar/widget.cpp',
   'src/shell/bar/widget_action.cpp',
@@ -587,6 +611,8 @@ _nythera_shell_sources = files(
   'src/shell/bar/widgets/bluetooth_widget_definition.cpp',
   'src/shell/bar/widgets/control_center_widget.cpp',
   'src/shell/bar/widgets/control_center_widget_definition.cpp',
+  'src/shell/bar/widgets/color_picker_widget.cpp',
+  'src/shell/bar/widgets/color_picker_widget_definition.cpp',
   'src/shell/bar/widgets/custom_button_widget.cpp',
   'src/shell/bar/widgets/custom_button_widget_definition.cpp',
   'src/shell/bar/widgets/clipboard_widget.cpp',
@@ -670,7 +696,9 @@ _nythera_shell_sources = files(
   'src/capture/screenshot_image.cpp',
   'src/capture/screenshot_backdrop.cpp',
   'src/capture/screenshot_service.cpp',
+  'src/capture/screenshot_region_gesture.cpp',
   'src/capture/screenshot_region_overlay.cpp',
+  'src/capture/color_picker_overlay.cpp',
   'src/capture/screenshot_region_badge.cpp',
   'src/capture/annotation_document.cpp',
   'src/capture/annotation_raster.cpp',
@@ -714,6 +742,7 @@ _nythera_shell_sources = files(
   'src/compositors/umbriel/umbriel_keyboard_backend.cpp',
   'src/compositors/umbriel/umbriel_output_backend.cpp',
   'src/compositors/sway/sway_runtime.cpp',
+  'src/compositors/sway/sway_event_handler.cpp',
   'src/compositors/sway/sway_keyboard_backend.cpp',
   'src/compositors/sway/sway_output_backend.cpp',
   'src/compositors/sway/sway_workspace_backend.cpp',
@@ -793,9 +822,15 @@ _nythera_shell_dependencies = _nythera_system_dependencies + _nythera_shell_only
 
 _nythera_test_dependencies = _nythera_system_dependencies + _nythera_shell_only_dependencies + [luau_dep, polkit_gobject_dep]
 
+pam_service = get_option('pam_service')
+if pam_service == '' or pam_service.contains('/') or pam_service.contains('\\') or pam_service.contains('"')
+  error('pam_service must be a plain PAM service name')
+endif
+
 _nythera_compile_definitions = [
   '-DNYTHERA_INSTALL_PREFIX="' + get_option('prefix') + '"',
   '-DNYTHERA_INSTALL_DATADIR="' + get_option('datadir') + '"',
+  '-DNYTHERA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'nythera' / 'nythera-pam-helper') + '"',
   '-DNYTHERA_VERSION="' + meson.project_version() + '"',
 ] + jemalloc_cpp_args
 
@@ -839,6 +874,18 @@ nythera_exe = executable('nythera',
   cpp_args: _nythera_cpp_args,
   link_with: [app_build_info, nythera_shell_lib],
   install: true,
+)
+
+executable('nythera-pam-helper',
+  sources: files('src/auth/pam_helper_main.cpp'),
+  dependencies: [pam_dep],
+  include_directories: include_directories('src'),
+  cpp_args: [
+    '-Wall', '-Wextra', '-Wpedantic', '-Wconversion', '-Wshadow',
+    '-DNYTHERA_PAM_SERVICE="' + pam_service + '"',
+  ],
+  install: true,
+  install_dir: get_option('libexecdir') / 'nythera',
 )
 
 install_subdir('assets',
@@ -948,6 +995,7 @@ if build_tests
     'desktop_widget_output',
     'disk_mounts',
     'dock_edge_overlap',
+    'dock_icon_shadow',
     'dock_pinned_apps',
     'enterprise_credentials',
     'event_link',
@@ -980,6 +1028,7 @@ if build_tests
     'math_provider',
     'network_display',
     'network_manager_security',
+    'network_secret_keyring',
     'niri_workspace_backend',
     'notification_dnd',
     'notification_history_dismiss',
@@ -987,6 +1036,7 @@ if build_tests
     'notification_history_image_bounds',
     'notification_history_utf8',
     'notification_inline_reply',
+    'notification_icon_source',
     'notification_internal_history',
     'path_browse',
     'pipewire_error',
@@ -1008,11 +1058,15 @@ if build_tests
     'screenshot_region_badge',
     'screenshot_ipc_request',
     'screenshot_backdrop',
+    'screenshot_region_gesture',
     'screen_wrap_geometry',
+    'smart_auto_hide',
     'dynamic_island',
     'secret_store',
     'security_primitives',
+    'settings_search',
     'shell_config_persistence',
+    'sway_ipc',
     'sway_workspace_backend',
     'system_monitor_service',
     'taskbar_widget',
@@ -1020,6 +1074,7 @@ if build_tests
     'template_apply_shutdown',
     'template_hook_async',
     'template_hook_runner',
+    'template_output',
     'toplevel_thumbnail_capture',
     'tray_identifier',
     'tray_theme_path_index',
@@ -1030,6 +1085,7 @@ if build_tests
     'upstream_plugin_source',
     'v4l2_camera',
     'vdir_reader',
+    'vpn_auth_dialog',
     'wallpaper_scan_symlink',
     'wallpaper_shuffle_state',
     'wayland_toplevels_identity',
@@ -1058,7 +1114,7 @@ if build_tests
       override_options: ['b_ndebug=false'],
     )
     test_args = []
-    if test_name == 'desktop_entry_localization'
+    if test_name in ['desktop_entry_localization', 'config_wallpaper_precedence', 'settings_search']
       test_args = [meson.project_source_root() / 'assets']
     elif test_name == 'i18n_supported_languages'
       test_args = [meson.project_source_root() / 'assets' / 'translations']

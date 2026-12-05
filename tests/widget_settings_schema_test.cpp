@@ -4,6 +4,7 @@
 // or `nythera config validate` warns "unknown setting" about its own output.
 #include "scripting/plugin_registry.h"
 #include "shell/settings/widget_settings_registry.h"
+#include "test_check.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -15,7 +16,6 @@
 #include <vector>
 
 namespace {
-
   bool expect(bool condition, const char* message) {
     if (!condition) {
       std::println(stderr, "widget_settings_schema_test: {}", message);
@@ -50,12 +50,11 @@ namespace {
 } // namespace
 
 int main() {
+  bool ok = true;
   const auto root = makeTempDir();
-  if (!expect(!root.empty(), "failed to create a temp plugin root")) {
-    return EXIT_FAILURE;
-  }
+  TEST_CHECK(!root.empty());
 
-  bool ok = writeManifest(
+  const bool written = writeManifest(
       root / "monitor/plugin.toml",
       "id = \"me/monitor\"\n"
       "name = \"Monitor\"\n"
@@ -69,42 +68,48 @@ int main() {
       "type = \"string\"\n"
       "label_key = \"settings.metric.label\"\n"
   );
-  ok = expect(ok, "failed to write the plugin manifest") && ok;
-
   scripting::PluginRegistry registry;
   registry.setSources({root});
   registry.ensureScanned();
 
   const auto schema = settings::widgetSettingSchema("me/monitor:summary", nullptr, &registry);
-  ok = expect(hasKey(schema, "metric"), "manifest setting should stay in the schema") && ok;
-  ok = expect(hasKey(schema, "enable_scroll"), "host scroll gate should stay in the schema") && ok;
+  std::filesystem::remove_all(root);
+
+  TEST_CHECK(written);
+  // manifest setting should stay in the schema
+  TEST_CHECK(hasKey(schema, "metric"));
+  // host scroll gate should stay in the schema
+  TEST_CHECK(hasKey(schema, "enable_scroll"));
   for (const std::string_view key :
        {"enabled", "anchor", "interactive", "scale", "font_scale", "color", "icon_color", "capsule", "capsule_fill",
         "capsule_padding", "actions"}) {
-    ok = expect(hasKey(schema, key), "common widget setting missing from the plugin widget schema") && ok;
-    if (!hasKey(schema, key)) {
-      std::println(stderr, "  missing key: {}", key);
-    }
+    // common widget setting missing from the plugin widget schema
+    TEST_CHECK(hasKey(schema, key));
   }
 
   const auto activeSpecs = settings::widgetSettingSpecs("active_window", nullptr, "", false);
-  const auto titleToggle = std::ranges::find_if(activeSpecs, [](const auto& spec) {
-    return spec.schema.key == "vertical_title";
-  });
+  const auto titleToggle =
+      std::ranges::find_if(activeSpecs, [](const auto& spec) { return spec.schema.key == "vertical_title"; });
   ok = expect(titleToggle != activeSpecs.end(), "active window vertical title missing from Settings") && ok;
   if (titleToggle != activeSpecs.end()) {
-    ok = expect(titleToggle->control == settings::WidgetControlKind::Bool,
-                "vertical title must render as a Settings toggle") && ok;
+    ok =
+        expect(
+            titleToggle->control == settings::WidgetControlKind::Bool, "vertical title must render as a Settings toggle"
+        )
+        && ok;
   }
 
   const auto taskbarSpecs = settings::widgetSettingSpecs("taskbar", nullptr, "", false);
-  const auto characterLimit = std::ranges::find_if(taskbarSpecs, [](const auto& spec) {
-    return spec.schema.key == "max_label_chars";
-  });
+  const auto characterLimit =
+      std::ranges::find_if(taskbarSpecs, [](const auto& spec) { return spec.schema.key == "max_label_chars"; });
   ok = expect(characterLimit != taskbarSpecs.end(), "workspace character limit missing from Taskbar Settings") && ok;
-  if (characterLimit != taskbarSpecs.end())
-    ok = expect(characterLimit->control == settings::WidgetControlKind::Int,
-                "workspace character limit must be a numeric Settings control") && ok;
+  if (characterLimit != taskbarSpecs.end()) {
+    ok = expect(
+             characterLimit->control == settings::WidgetControlKind::Int,
+             "workspace character limit must be a numeric Settings control"
+         )
+        && ok;
+  }
 
   std::filesystem::remove_all(root);
   return ok ? EXIT_SUCCESS : EXIT_FAILURE;

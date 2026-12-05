@@ -1,22 +1,14 @@
-#include "i18n/i18n_service.h"
 #include "cli/schema_msg.h"
-#include <nlohmann/json.hpp>
-#include <fstream>
+#include "i18n/i18n_service.h"
+#include "test_check.h"
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <print>
 #include <set>
 #include <string>
-
-namespace {
-
-  bool fail(const char* message, const std::string& value) {
-    std::println(stderr, "i18n_supported_languages_test: {}: {}", message, value);
-    return false;
-  }
-
-} // namespace
 
 int main(int argc, char* argv[]) {
   if (argc != 2) {
@@ -40,16 +32,22 @@ int main(int argc, char* argv[]) {
   for (const auto& command : nythera::cli::kMsgCmd.subcommands) {
     const std::string name(command.name);
     for (const auto* field : {"label", "description"}) {
-      if (!actions.contains(name) || !actions.at(name).contains(field)
-          || !actions.at(name).at(field).is_string() || actions.at(name).at(field).get<std::string>().empty())
-        ok = fail("action command is missing translation", name + "." + field) && ok;
+      if (!actions.contains(name)
+          || !actions.at(name).contains(field)
+          || !actions.at(name).at(field).is_string()
+          || actions.at(name).at(field).get<std::string>().empty()) {
+        std::println(stderr, "action command is missing translation: {}.{}", name, field);
+        ok = false;
+      }
     }
   }
   for (const auto& language : i18n::kSupportedLanguages) {
     const std::filesystem::path path = translationsDir / (std::string(language.code) + ".json");
-    if (!std::filesystem::is_regular_file(path)) {
-      ok = fail("supported language has no catalog", std::string(language.code)) && ok;
+    const bool hasCatalog = std::filesystem::is_regular_file(path);
+    if (!hasCatalog) {
+      std::println(stderr, "i18n_supported_languages_test: supported language has no catalog: {}", language.code);
     }
+    TEST_CHECK(hasCatalog);
   }
 
   for (const auto& entry : std::filesystem::directory_iterator(translationsDir)) {
@@ -57,9 +55,11 @@ int main(int argc, char* argv[]) {
       continue;
     }
     const std::string code = entry.path().stem().string();
-    if (!supported.contains(code)) {
-      ok = fail("catalog is missing from kSupportedLanguages", code) && ok;
+    const bool isSupported = supported.contains(code);
+    if (!isSupported) {
+      std::println(stderr, "i18n_supported_languages_test: catalog is missing from kSupportedLanguages: {}", code);
     }
+    TEST_CHECK(isSupported);
   }
 
   return ok ? 0 : 1;

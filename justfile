@@ -63,7 +63,7 @@ build m=mode: (_ensure-configured m)
     if [[ -n "$resolved_pkg_config_path" ]]; then
         export PKG_CONFIG_PATH="$resolved_pkg_config_path"
     fi
-    meson compile -C "build-{{m}}" nythera
+    meson compile -C "build-{{m}}" nythera nythera-pam-helper
 
 _ensure-configured m=mode: (_validate-mode m)
     #!/usr/bin/env bash

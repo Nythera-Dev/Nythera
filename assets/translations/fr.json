@@ -23,7 +23,8 @@
       "default-message": "Connexion requise",
       "invalid-password": "Mot de passe invalide",
       "password-placeholder": "Mot de passe",
-      "title": "Connexion requise"
+      "title": "Connexion requise",
+      "authentication-failed": "Erreur d'authentification"
     }
   },
   "bar": {
@@ -64,7 +65,38 @@
       "tool-numbering": "Marqueur numérique (n)",
       "tool-rectangle": "Rectangle (s) · maintenir Maj pour un carré ",
       "tool-text": "Texte (t)",
-      "undo": "Annuler (Ctrl+Z)"
+      "undo": "Annuler (Ctrl+Z)",
+      "backdrop": "Arrière-plan",
+      "backdrop-enabled": "Arrière-plan",
+      "backdrop-padding": "Marges internes",
+      "backdrop-radius": "Coins",
+      "backdrop-shadow-blur": "Flou",
+      "capture": "Capturer à nouveau",
+      "capture-new-region": "Capturer une nouvelle région (Ctrl+R) . efface la modification actuelle",
+      "capture-window": "Capturer la fenêtre active quand l'éditeur est ouvert (Ctrl+W) · efface la modification actuelle",
+      "close": "Fermer l'éditeur",
+      "cursor-live": "Figez d'abord l'écran pour changer de pointeur capturé (Z)",
+      "cursor-not-captured": "Impossible d'afficher le curseur: ce compositeur n'a pas fourni d'image séparée pour le curseur",
+      "done": "Appliquer les paramètres de la capture d'écran (Entrée)",
+      "fill-off": "Remplissage de forme: désactivé (f)",
+      "fill-opaque": "Remplissage de forme: opaque (f)",
+      "fill-semi": "Remplissage de forme: semi-transparent (f)",
+      "freeze": "Figez l'écran sous l'encre (z)",
+      "gradient-graphite": "Graphite",
+      "gradient-mint": "Menthe",
+      "gradient-paper": "Papier",
+      "gradient-sky": "Ciel",
+      "gradient-sunset": "Couché de soleil",
+      "gradient-theme": "Thème",
+      "gradient-theme-accent": "Accentuation du thème",
+      "gradient-theme-soft": "Douceur du thème",
+      "gradient-theme-subtle": "Subtilité du thème",
+      "move-toolbar": "Cliquer-glisser pour bouger la toolbar",
+      "stroke": "Couleur et épaisseur",
+      "zoom": "Zoom · Ctrl + molette pour zoomer, Ctrl + glisser pour déplacer",
+      "zoom-in": "Zoomer (Ctrl++)",
+      "zoom-out": "Dézoomer (Ctrl+-)",
+      "zoom-reset": "Adapter à la vue (Ctrl+0)"
     },
     "screenshot": {
       "annotate-export-failed": "Échec de la création de l'image annotée",
@@ -72,7 +104,8 @@
       "confirm-region": "{copy} pour copier · {save} pour sauvegarder · Entrée ou Espace pour les actions par défaut · {cancel} pour annuler · Cliquer et faire glisser pour resélectionner",
       "fullscreen": "Plein écran",
       "overlay-alloc-failed": "Ne peut pas afficher la capture d'écran (le GPU n'as plus de mémoire disponible ?)",
-      "region": "Choisir une région"
+      "region": "Choisir une région",
+      "confirm-region-space": "{copy} pour copier · {save} pour enregistrer · Enter pour défauts · {cancel} pour annuler · Drag pour sélectionner à nouveau · Maintenir Espace pour bouger"
     },
     "widgets": {
       "active-window": {
@@ -177,6 +210,11 @@
           "wind": "Vent"
         }
       }
+    },
+    "color-picker": {
+      "copied": "Couleur copiée",
+      "copy-failed": "Couleur n'a pas pu être copiée",
+      "hint": "Cliquer {pick} ou Espace pour copier · Scroller pour zoomer · {move}  bouger un pixel (Shift:10) · {cancel} pour annuler"
     }
   },
   "clipboard": {
@@ -218,7 +256,11 @@
       "inherit": "Hérité",
       "inherit-value": "Hérité ({value})",
       "on": "Activé "
-    }
+    },
+    "minimize": "Minimiser",
+    "minimized": "Minimisé",
+    "minimized-count": "{count} minimisé(s)",
+    "restore": "Restaurer"
   },
   "control-center": {
     "audio": {
@@ -303,7 +345,8 @@
       "active-player": "Lecteur actif",
       "nothing-playing": "Aucune lecture en cours",
       "now-playing": "En cours de lecture",
-      "start-playback": "Démarrer la lecture dans une application MPRIS"
+      "start-playback": "Démarrer la lecture dans une application MPRIS",
+      "toggle-visualizer": "Afficher le visualiseur"
     },
     "network": {
       "anonymous-identity": "Identité anonyme (facultatif)",
@@ -347,7 +390,9 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi désactivé",
       "wifi-on": "Wi-Fi activé",
-      "wired-connection": "Connexion filaire"
+      "wired-connection": "Connexion filaire",
+      "hotspot-active": "Le Wi-Fi est en train d'exécuter un point d'accès; désactiver le Wi-Fi l'arrête ",
+      "priority": "Priorité"
     },
     "notifications": {
       "clear-all": "Effacer toutes les notifications",
@@ -363,7 +408,13 @@
       },
       "filter-empty-body": "Aucune notification ne correspond à ce filtre.",
       "filter-empty-title": "Rien ici",
-      "untitled": "Notification sans titre"
+      "untitled": "Notification sans titre",
+      "collapse": "Réduire",
+      "collapse-group": "Réduire groupe",
+      "dismiss": "Masquer",
+      "dismiss-group": "Masquer le groupe",
+      "expand": "Étendre",
+      "expand-group": "Étendre le groupe"
     },
     "power": {
       "battery": "Batterie",
@@ -380,7 +431,8 @@
         "title": "Batterie en cours de charge",
         "unreadable": "Indisponible",
         "unsupported": "Les limites de charges ne sont pas disponibles",
-        "use-thresholds": "Utiliser les limites de charge"
+        "use-thresholds": "Utiliser les limites de charge",
+        "display-only": "Afficher seulement"
       },
       "design-capacity": "De la capacité d'origine",
       "health": "État de la batterie",
@@ -655,7 +707,10 @@
         "visualization-mode-wave": "Onde",
         "visualization-mode-wave-rings": "Onde + Anneaux",
         "wave-thickness": "Épaisseur de l’onde",
-        "widget-section": "Widget"
+        "widget-section": "Widget",
+        "network-speed-decimal-places": "",
+        "show-events-location": "Montrer la localisation de l'évènement",
+        "stat-gpu-vram-used": "Utilisation du GPU et VRAM  "
       },
       "state": {
         "grid": "Grille"
@@ -709,6 +764,28 @@
       "actions": {
         "power": "Alimentation",
         "settings": "Paramètres"
+      },
+      "navigation": {
+        "all": "Tous",
+        "all-apps": "Toutes les applications",
+        "categories": "Catégories",
+        "pinned": "Épinglé",
+        "providers": "Fournisseurs",
+        "recent": "Récent"
+      },
+      "options": {
+        "show-grid": "Afficher la vue en grille",
+        "show-list": "Afficher la vue en liste",
+        "sort-by-frequency": "Prioriser les résultats fréquents ",
+        "use-default-order": "Utiliser l'ordre par défaut"
+      },
+      "sections": {
+        "all-apps": "Toutes les applications",
+        "other-apps": "Autres applications",
+        "pinned": "Épinglé",
+        "providers": "Fournisseurs",
+        "recent": "Récent",
+        "search-results": "Résultats de la recherche"
       }
     },
     "categories": {
@@ -746,13 +823,16 @@
     },
     "empty": {
       "no-results": "Aucun résultat",
-      "type-to-search": "Saisir pour rechercher…"
+      "type-to-search": "Saisir pour rechercher…",
+      "loading": "Chargement des résultats..."
     },
     "origins": {
       "appimage": "AppImage",
       "flatpak": "Flatpak",
       "nix": "Nix",
-      "snap": "Snap"
+      "snap": "Snap",
+      "system": "Système",
+      "user": "Utilisateur"
     },
     "providers": {
       "applications": {
@@ -767,7 +847,11 @@
       "panel": {
         "builtin": {
           "session": "Session",
-          "wallpaper": "Fond d'écran"
+          "wallpaper": "Fond d'écran",
+          "clipboard": "Presse-papiers",
+          "control-center": "Centre de contrôle",
+          "launcher": "Lanceur",
+          "test": "Panneau de test"
         },
         "title": "Panneaux"
       },
@@ -814,7 +898,8 @@
   "notifications": {
     "actions": {
       "fallback": "Action",
-      "open": "Ouvrir"
+      "open": "Ouvrir",
+      "show-in-folder": "Afficher dans le dossier"
     },
     "inline-reply": {
       "button": "Répondre",
@@ -861,7 +946,22 @@
       "screen-time-reset-success": "Historique d'utilisation effacé.",
       "session-bus-unavailable": "Bus de session indisponible",
       "wallpaper-palette-export": "Palette personnalisée",
-      "wallpaper-palette-export-success": "\"{name}\" enregistré et palette basculée sur personnalisée."
+      "wallpaper-palette-export-success": "\"{name}\" enregistré et palette basculée sur personnalisée.",
+      "bluetooth": "Bluetooth",
+      "bluetooth-connect-failed-title": "Connexion échouée à {device}",
+      "bluetooth-connected-title": "{device} connecté",
+      "bluetooth-disconnected-title": "{device} déconnecté",
+      "calendar-credential-locked-title": "Le trousseau de clés du calendrier est verrouillé ",
+      "calendar-reminder-in": "Commence dans {minutes} min · {time}",
+      "calendar-reminder-now": "Commence maintenant · {time}",
+      "calendar-reminder-untitled": "Événement sans nom",
+      "network": "Réseau",
+      "network-connect-failed-auth": "Le mot de passe a été refusé ou n'a pas été donné.",
+      "network-connect-failed-generic": "NetworkManager n'a pas pu terminer la connexion.",
+      "network-connect-failed-ip": "Connecté au réseau mais impossible de récupérer une adresse IP.",
+      "network-connect-failed-not-found": "Le réseau est hors de portée.",
+      "network-connect-failed-timeout": "Le réseau n'a pas répondu dans les temps.",
+      "network-connect-failed-title": "Impossible de se connecter à {ssid}"
     }
   },
   "osd": {
@@ -956,7 +1056,8 @@
       "logout": "Se déconnecter",
       "reboot": "Redémarrer",
       "shutdown": "Éteindre",
-      "suspend": "Mettre en veille"
+      "suspend": "Mettre en veille",
+      "reboot-uefi": "Redémarrer dans l'UEFI"
     },
     "errors": {
       "lock-body": "Le protocole de verrouillage de session n’est pas disponible.",
@@ -1013,7 +1114,10 @@
       "secret-service-unavailable": "Aucun fournisseur Secret Service n'est disponible. Démarrez un fournisseur compatible et réessayez.",
       "server-url-label": "URL du serveur",
       "username-label": "Nom d'utilisateur",
-      "username-placeholder": "nom@exemple.com"
+      "username-placeholder": "nom@exemple.com",
+      "client-cert-label": "Certificat du Client (PEM)",
+      "client-key-label": "Clé du Client (PEM)",
+      "vdir-path-label": "Répertoire d'accès"
     },
     "controls": {
       "keybind": {
@@ -1061,7 +1165,8 @@
         "match-placeholder": "Correspondance d’écran",
         "new": "Remplacement d’écran",
         "rename": "Renommer",
-        "rename-save": "Sauvegarder"
+        "rename-save": "Sauvegarder",
+        "custom": "Personnalisé"
       },
       "widget": {
         "add": "Ajouter un Widget",
@@ -1108,12 +1213,19 @@
           "style": "Style",
           "title": "Groupe de capsules",
           "ungroup": "Dégrouper",
-          "widget-spacing": "Espacement"
+          "widget-spacing": "Espacement",
+          "border-width": "Largeur de bord",
+          "remove-from-group": "Retirer du groupe",
+          "remove-orphan": "Retirer groupe inconnu ",
+          "remove-widget": "Retirer de la bar",
+          "select": "Sélectionner pour grouper ",
+          "settings-widget": "Paramètres des Widgets"
         },
         "inspector": {
           "add-instance-title": "Ajouter un nouveau widget nommé {widget} dans {lane}",
           "add-title": "Ajouter un Widget dans {lane}",
-          "move-to-lane": "Déplacer vers {lane}"
+          "move-to-lane": "Déplacer vers {lane}",
+          "reset-defaults": "Restaurer aux valeurs par Défaut "
         },
         "instance": {
           "create-save": "Créer",
@@ -1160,7 +1272,10 @@
             "workspaces": {
               "colors": "Cloueurs ",
               "list": "Workspaces"
-            }
+            },
+            "colors": "Couleurs",
+            "content": "Contenu",
+            "size-text": "Taille et texte"
           }
         }
       }
@@ -1203,7 +1318,11 @@
       "merged-user-description": "Combine les fichiers de configuration et les surcharges de l’interface en un seul fichier TOML. Les valeurs par défaut intégrées restent implicites.",
       "merged-user-save-title": "Enregistrer la configuration utilisateur fusionnée",
       "merged-user-title": "Configuration utilisateur fusionnée (recommandé)",
-      "title": "Exporter la configuration"
+      "title": "Exporter la configuration",
+      "credentials-blank": "Vide",
+      "credentials-keep": "Conserver",
+      "credentials-keep-description": "Exporte les identifiants comme configuré. Conservez le fichier de manière sécurisée.",
+      "privacy-warning-description": "Les identifiants sont des URLs de serveur de calendrier, des URLs git des sources de plugins, et des paramètres de plugin que le plugin a déclarés secrets. Tout le reste de ce qui a été entré dans la configuration, comme un token dans une commande, est exporté. Relis le fichier avant de le partager. "
     },
     "idle": {
       "behavior": {
@@ -1231,7 +1350,9 @@
       "live-status": {
         "active": "Actif",
         "idle-for-one": "Inactif depuis 1 seconde",
-        "idle-for-seconds": "Inactif depuis {seconds} secondes"
+        "idle-for-seconds": "Inactif depuis {seconds} secondes",
+        "inhibit-reason-caffeine": "Caféine",
+        "inhibit-reason-external": "source externe"
       }
     },
     "navigation": {
@@ -1307,7 +1428,12 @@
         "wallpaper": "Fond d'écran",
         "weather": "Météo",
         "widget-list": "Liste des widgets",
-        "widgets": "Widgets"
+        "widgets": "Widgets",
+        "bluetooth": "Bluetooth",
+        "calendar-accounts": "Comptes",
+        "calendar-reminders": "Rappels",
+        "display": "Affichage",
+        "screenshot-output": "Sortie"
       },
       "sections": {
         "accessibility": "Accessibilité",
@@ -1334,7 +1460,9 @@
         "shell": "Shell",
         "system": "Système",
         "templates": "Modèles",
-        "wallpaper": "Fond d'écran"
+        "wallpaper": "Fond d'écran",
+        "calendar": "Calendrier",
+        "lock-screen": "Écran de verrouillage"
       }
     },
     "notifications": {
@@ -1361,7 +1489,8 @@
         "summary": "{match} · {flags}",
         "summary-blocked": "{match} · bloqué",
         "summary-disabled": "{match} · désactivé",
-        "unnamed": "Filtre sans nom"
+        "unnamed": "Filtre sans nom",
+        "match-content-label": "Contenu Regex"
       }
     },
     "options": {
@@ -1396,7 +1525,8 @@
       },
       "layer": {
         "overlay": "Superposition",
-        "top": "Haut"
+        "top": "Haut",
+        "follow": "Suivre"
       },
       "notification-urgency": {
         "critical": "Critique",
@@ -1433,7 +1563,12 @@
       }
     },
     "palette-inspector": {
-      "description": "Couleurs du modèle en mode {mode}"
+      "description": "Couleurs du modèle en mode {mode}",
+      "copy-failed": "Impossible de copier la couleur vers le presse-papiers.",
+      "copy-hex": "Copier la valeur hexadécimale",
+      "copy-name": "Copier le nom de la couleur",
+      "missing": "Indisponible",
+      "title": "Inspecteur de palette"
     },
     "plugins": {
       "browse-store": "Parcourir les plugins",
@@ -1519,7 +1654,17 @@
         "sort-updated-at-asc": "Trier par date de mise à jour (du plus ancien au plus récent)",
         "sort-updated-at-desc": "Trier par date de mise à jour (du plus récent au plus ancien)",
         "source-all": "Toutes les sources",
-        "title": "Plugin Store"
+        "title": "Plugin Store",
+        "held-back": "Ancienne version",
+        "installed": "Installé",
+        "not-listed": "Non listé",
+        "recommend": "Recommander",
+        "recommendation-not-recommendable": "Ce plugin ne peut pas accepter cette recommandation.",
+        "recommendation-pending": "Envoi de la recommandation...",
+        "recommendation-protocol-error": "Le service a renvoyé une réponse inattendue. Votre précédente recommendation est inchangée.",
+        "remove-recommendation": "Retirer la recommandation",
+        "sort-most-recommended": "Le plus recommandé",
+        "sort-trending": "Tendance"
       }
     },
     "schema": {
@@ -1638,6 +1783,9 @@
         "wallpaper-generation-scheme": {
           "description": "Définit comment les couleurs du fond d'écran sont converties en palette",
           "label": "Schéma de génération du fond d’écran"
+        },
+        "terminal-colors": {
+          "label": "Couleurs du terminal"
         }
       },
       "backdrop": {
@@ -1794,6 +1942,9 @@
         "widget-spacing": {
           "description": "Espacement entre les widgets de la barre",
           "label": "Espacement des widgets"
+        },
+        "compositor-blur": {
+          "label": "Flou du compositeur"
         }
       },
       "desktop": {
@@ -1971,6 +2122,12 @@
         "show-running": {
           "description": "Affiche les applications en cours d’exécution qui ne sont pas épinglées",
           "label": "Afficher les applications en cours d’exécution"
+        },
+        "border": {
+          "label": "Bordure"
+        },
+        "compositor-blur": {
+          "label": "Flou du compositeur"
         }
       },
       "hooks": {
@@ -2102,6 +2259,9 @@
         "validate": {
           "description": "Confirme la sélection, valide la saisie ou active l’élément ayant le focus",
           "label": "Confirmer"
+        },
+        "select-all": {
+          "label": "Tout sélectionner"
         }
       },
       "lockscreen": {
@@ -2146,6 +2306,9 @@
           "button": "Afficher/Masquer l’éditeur",
           "description": "Ajouter, déplacer et redimensionner les widgets de l’écran de verrouillage",
           "label": "Éditeur de widgets de l’écran de verrouillage"
+        },
+        "dnd": {
+          "label": "Ne pas déranger"
         }
       },
       "notifications": {
@@ -2214,6 +2377,16 @@
         "toast-opacity": {
           "description": "Opacité du fond des notifications",
           "label": "Opacité du fond"
+        },
+        "history-storage": {
+          "button": "Réessayer"
+        },
+        "keep-dismissed-in-history": {
+          "description": "Garder les notifications dans l'historique lorsque son toast a été masqué ",
+          "label": "Garder les notifications masquées "
+        },
+        "width": {
+          "label": "Largeur"
         }
       },
       "panels": {
@@ -2380,6 +2553,12 @@
         "wallpaper-show-names": {
           "description": "Légende chaque vignette de fond d'écran avec son nom de fichier dans le sélecteur de fond d'écran",
           "label": "Afficher les noms de fichier"
+        },
+        "home-avatar-border": {
+          "label": "Afficher la bordure de l'avatar"
+        },
+        "launcher-prefix-wallpaper": {
+          "label": "Préfixe du fond d'écran"
         }
       },
       "power": {
@@ -2418,13 +2597,19 @@
           "description-cancelled": "La demande Secret Service a été annulée ; réessayez lorsque vous serez prêt.",
           "description-error": "Les identifiants du calendrier n'ont pas pu être accédés via Secret Service",
           "description-locked": "Les identifiants du calendrier sont verrouillés ou l'accès a été refusé ; déverrouillez Secret Service et réessayez",
-          "description-unavailable": "Aucun fournisseur Secret Service n'est disponible dans cette session"
+          "description-unavailable": "Aucun fournisseur Secret Service n'est disponible dans cette session",
+          "description-migration": "Des identifiants de calendrier en texte clair attendent d’être déplacés dans Secret Service; ils ne sont pas utilisés pour la synchronisation de calendrier ",
+          "description-opening": "Les identifiants de calendrier sont en cours d’ouverture par Secret Service",
+          "label": "Stockage d’identifiants de calendrier"
         },
         "calendar-edit": {
-          "button": "Modifier"
+          "button": "Modifier",
+          "button-reconnect": "Se reconnecter",
+          "button-retry": "Réessayer"
         },
         "calendar-event-date-format": {
-          "label": "Format de date d'événement"
+          "label": "Format de date d'événement",
+          "description": "Le format de date affiché au-dessus de la liste d’événements dans la vue du calendrier "
         },
         "calendar-refresh-interval": {
           "description": "Fréquence de synchronisation des événements du calendrier (en minutes)",
@@ -2432,7 +2617,9 @@
         },
         "calendar-storage": {
           "button": "Réessayer",
-          "description-opening": "Le cache d'événement du calendrier chiffré est en cours d'ouverture"
+          "description-opening": "Le cache d'événement du calendrier chiffré est en cours d'ouverture",
+          "description-cancelled": "L’invite du stockage chiffré a été annulée; les événements de calendrier restent disponibles seulement pour cette session",
+          "description-error": "Le cache chiffré des événements de calendrier n’a pas pu être ouvert ou sauvegardé "
         },
         "calendar-week-numbers": {
           "label": "Numéros de semaine"
@@ -2583,6 +2770,27 @@
         "weather-unit": {
           "description": "Système d'unités pour l'affichage météo",
           "label": "Unités"
+        },
+        "calendar-event-time-format": {
+          "description": "Le format d’heure affiché dans les événements de la vue du calendrier"
+        },
+        "calendar-reminders": {
+          "label": "Rappels de calendrier "
+        },
+        "notification-sounds": {
+          "description": "Joue un son lorsqu'une notification arrive",
+          "label": "Sons de notification"
+        },
+        "power-sounds": {
+          "description": "Joue un son lorsque le chargeur est branché ou débranché",
+          "label": "Sons de chargement"
+        },
+        "spectrum-frame-rate": {
+          "option": "{fps} IPS"
+        },
+        "volume-sounds": {
+          "description": "Joue un son lorsque le volume de sortie change",
+          "label": "Sons de volume"
         }
       },
       "shared": {
@@ -2902,6 +3110,15 @@
         "time-format": {
           "description": "Format d’heure par défaut pour les éléments de l’interface qui ne disposent pas de leur propre réglage",
           "label": "Format de l’heure"
+        },
+        "clipboard-storage": {
+          "button": "Réessayer"
+        },
+        "screenshot-format": {
+          "label": "Format de fichier"
+        },
+        "screenshot-quality": {
+          "label": "Qualité"
         }
       },
       "system": {
@@ -3051,7 +3268,8 @@
         "sort-name-asc": "Trier par nom (A-Z)",
         "sort-name-desc": "Trier par nom (Z-A)",
         "title": "Modéles communautaires"
-      }
+      },
+      "readme": "Lisez-moi"
     },
     "widgets": {
       "actions": {
@@ -3073,9 +3291,17 @@
           "volume-osd": {
             "description": "Afficher le volume OSD sans changer le volume (par défaut le volume actuel) ",
             "label": "Afficher le volume OSD"
+          },
+          "notification-clear-active": {
+            "description": "Masquer toutes les notifications actives actuelles",
+            "label": "Masquer la notification active"
+          },
+          "screenshot-annotate": {
+            "description": "Figez l'écran et annotez le, ensuite copiez ou enregistrez"
           }
         },
-        "run-command": "Exécuter une commande..."
+        "run-command": "Exécuter une commande...",
+        "command-placeholder": "Commande shell"
       },
       "gestures": {
         "back": "Bouton de retour",
@@ -3478,5 +3704,29 @@
     "empty": "Pas de fenêtre ouverte",
     "hint": "Tab · Maj+Tab · Flèches directionnelles · Relâchez Alt pour basculer · Échap pour annuler",
     "title": "Fenêtres"
+  },
+  "calendar": {
+    "sync": {
+      "connecting": "Synchronisation: en cours de connexion...",
+      "downloading": "Synchronisation: téléchargement des événements...",
+      "failed": "Échec de la synchronisation: {reason}",
+      "failure": {
+        "access-denied": "Le serveur a refusé l'accès à la ressource.",
+        "authentication": "Le serveur a rejeté le nom d'utilisateur ou le mot de passe.",
+        "client-certificate": "Le certificat ou le fichier clé du client n'ont pas pu être lu.",
+        "configuration": "Les paramètres du compte sont incomplets.",
+        "credentials": "Aucun mot de passe est enregistré pour ce compte, ou alors il n'a pas pu être lu.",
+        "credentials-locked": "Le trousseau de clé contenant ses identifiants est bloqué ; débloquez le d'abord, réessayez ensuite. ",
+        "google-authorization": "L'autorisation de Google est manquante ou a été enlevée; reconnectez le compte.",
+        "invalid-response": "La réponse du serveur n'a pas pu être lue.",
+        "network": "Le serveur n'a pas pu être atteint.",
+        "no-calendars": "Aucun calendrier avec des évènements ont été trouvés",
+        "not-found": "Aucun calendrier n'a été trouvé à l’adresse indiquée.",
+        "server": "Le serveur a renvoyé une erreur.",
+        "timeout": "Le serveur a pris trop de temps pour répondre."
+      },
+      "not-synced": "Pas encore synchronisé",
+      "synced": "Sychronisé {when}"
+    }
   }
 }

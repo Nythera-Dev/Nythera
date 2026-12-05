@@ -84,14 +84,13 @@ namespace scripting {
     }
 
     void removeManagedGitSourceStorage(const PluginSourceConfig& source) {
-      const auto stateRoot = plugin_paths::stateRoot();
-      const auto sourceBase = stateRoot.empty() ? std::filesystem::path{} : stateRoot / "sources";
+      const std::string sourceBase = plugin_paths::pluginSourcesDir();
       if (!sourceBase.empty()) {
-        (void)plugin_paths::removeTreeUnder(plugin_paths::sourceStorageRoot(source), sourceBase);
+        plugin_paths::removeTreeUnder(plugin_paths::sourceStorageRoot(source), sourceBase);
       }
-      const auto materializedBase = stateRoot.empty() ? std::filesystem::path{} : stateRoot / "materialized";
+      const std::string materializedBase = plugin_paths::pluginMaterializedDir();
       if (!materializedBase.empty()) {
-        (void)plugin_paths::removeTreeUnder(plugin_paths::gitMaterializedRoot(source), materializedBase);
+        plugin_paths::removeTreeUnder(plugin_paths::gitMaterializedRoot(source), materializedBase);
       }
     }
 
@@ -109,6 +108,12 @@ namespace scripting {
       }
       const auto root = plugin_paths::gitMaterializedRoot(source);
       return root.empty() ? std::filesystem::path{} : root / *subdir;
+    }
+
+    // Subdirs drop the author, so "a/foo" and "b/foo" share "foo/" across sources; the manifest id decides.
+    bool dirHoldsPlugin(const std::filesystem::path& pluginDir, std::string_view pluginId) {
+      const auto manifest = parsePluginManifest(pluginDir / "plugin.toml", nullptr);
+      return manifest.has_value() && manifest->id == pluginId;
     }
 
     std::filesystem::path uniqueTempRoot(const std::filesystem::path& root, std::string_view subdir) {
@@ -167,7 +172,7 @@ namespace scripting {
       }
 
       if (backedUp) {
-        (void)plugin_paths::removeTreeUnder(backupDir, materializedRoot);
+        plugin_paths::removeTreeUnder(backupDir, materializedRoot);
       }
       return true;
     }
@@ -631,9 +636,8 @@ namespace scripting {
     if (!subdir.has_value()) {
       return false;
     }
-    std::error_code ec;
     const auto hasManifest = [&](const std::filesystem::path& root) {
-      return !root.empty() && std::filesystem::exists(root / *subdir / "plugin.toml", ec);
+      return !root.empty() && dirHoldsPlugin(root / *subdir, pluginId);
     };
     for (const auto& source : m_config.config().plugins.sources) {
       if (!source.enabled) {
@@ -684,9 +688,9 @@ namespace scripting {
         continue;
       }
       const auto pluginDir = materializedRoot / *subdir;
-      if (std::filesystem::exists(pluginDir)) {
+      if (dirHoldsPlugin(pluginDir, pluginId)) {
         auto sourceLock = plugin_source_locks::acquire(source.name);
-        (void)plugin_paths::removeTreeUnder(pluginDir, materializedRoot);
+        plugin_paths::removeTreeUnder(pluginDir, materializedRoot);
       }
     }
     refresh();

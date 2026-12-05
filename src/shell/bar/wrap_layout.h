@@ -10,6 +10,41 @@
 #include <span>
 
 namespace screen_wrap {
+  inline void appendChamferedTool(
+      ScreenFrameContour& contour, const ScreenFrameBand& shoulder, ScreenFrameSpan span, float depth,
+      ScreenFrameSpan compact, float openDepth
+  ) {
+    // The tool grows out of the compact shoulder, which retains its chamfer.
+    const float visibleDepth = depth - shoulder.depth;
+    if (visibleDepth <= 0.0F || span.end <= span.begin) {
+      return;
+    }
+    const float chamferRadius = std::max(
+        0.0F,
+        std::min({shoulder.chamferLower, (shoulder.depth - contour.rail) * 0.7F, (compact.end - compact.begin) * 0.45F})
+    );
+    auto body = shoulder;
+    body.name += ":panel";
+    body.edgeAttached = false;
+    body.softChamfer = false;
+    const float openOuter = std::max(0.0F, shoulder.depth - 2.0F * std::max(shoulder.radius, chamferRadius));
+    // A thin reveal begins at the shoulder seam. It cannot immediately paint
+    // a wide band above the body that has actually come into view.
+    const float overlapDepth = std::min(shoulder.depth - openOuter, openDepth - shoulder.depth);
+    body.outer = overlapDepth > 0.0F ? std::lerp(shoulder.depth, openOuter, std::min(1.0F, visibleDepth / overlapDepth))
+                                     : openOuter;
+    body.depth = depth;
+    const float exposed = std::max({visibleDepth, compact.begin - span.begin, span.end - compact.end});
+    const float radius = std::lerp(
+        std::max(0.0F, chamferRadius), shoulder.radius,
+        std::min(exposed / std::max(1.0F, shoulder.depth - contour.rail), 1.0F)
+    );
+    body.radius = std::min({radius, (depth - body.outer) * 0.5F, (span.end - span.begin) * 0.5F});
+    body.join = std::min(shoulder.join, std::max(0.0F, depth - shoulder.depth));
+    body.spans = {ScreenFrameSpan{}, span, ScreenFrameSpan{}};
+    contour.bands.push_back(std::move(body));
+  }
+
   // The unused intersection of the top and left tracks owns the shell mark.
   // It is decoration on the shared frame, not a configured bar widget.
   inline Rect topLeftBrandingRect(std::span<const BarConfig> bars) {
@@ -40,7 +75,9 @@ namespace screen_wrap {
   inline bool hasTopLeftJoin(const ScreenFrameContour& contour) {
     bool top = false, left = false;
     for (const auto& band : contour.bands) {
-      if (band.edge != 0 && band.edge != 3) continue;
+      if (!band.edgeAttached || (band.edge != 0 && band.edge != 3)) {
+        continue;
+      }
       const bool reachesCorner = std::ranges::any_of(band.spans, [](const ScreenFrameSpan& span) {
         return span.begin <= 0.0F && span.end > 0.0F;
       });

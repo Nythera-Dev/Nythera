@@ -12,7 +12,7 @@ namespace {
 
   constexpr Logger kLog("umbriel_workspace_backend");
 
-  [[nodiscard]] std::string jsonString(const nlohmann::json& json, std::string_view key) {
+  std::string jsonString(const nlohmann::json& json, std::string_view key) {
     const auto it = json.find(key);
     if (it == json.end() || !it->is_string()) {
       return {};
@@ -20,7 +20,7 @@ namespace {
     return it->get<std::string>();
   }
 
-  [[nodiscard]] std::optional<WindowMinimizeState> parseMinimizeState(const nlohmann::json& entry) {
+  std::optional<WindowMinimizeState> parseMinimizeState(const nlohmann::json& entry) {
     const auto minimized = entry.find("minimized");
     const auto minimizable = entry.find("minimizable");
     if (minimized == entry.end()
@@ -91,8 +91,7 @@ std::string UmbrielWorkspaceBackend::workspaceKeyForId(const std::string& worksp
 
 void UmbrielWorkspaceBackend::apply(std::vector<Workspace>& workspaces, const std::string& outputName) const {
   for (auto& workspace : workspaces) {
-    workspace.occupied =
-        std::ranges::any_of(m_windows, [&](const auto& window) { return window.second.workspaceId == workspace.id; });
+    workspace.occupied = m_occupiedWorkspaceIds.contains(workspace.id);
   }
 
   WorkspaceList refreshed;
@@ -109,6 +108,15 @@ void UmbrielWorkspaceBackend::apply(std::vector<Workspace>& workspaces, const st
     return;
   }
   m_workspacesByOutput.emplace_back(outputName, std::move(refreshed));
+}
+
+bool UmbrielWorkspaceBackend::hasOnScreenOverlay(const std::string& outputName) const {
+  return std::ranges::any_of(m_windows, [&outputName](const auto& entry) {
+    const Window& window = entry.second;
+    // `visible` is Umbriel's own answer for "the user can see this", which excludes hidden tabs,
+    // minimised windows and members of a hidden pad.
+    return !window.scratchpad.empty() && window.visible && (outputName.empty() || window.output == outputName);
+  });
 }
 
 std::vector<std::string> UmbrielWorkspaceBackend::workspaceKeys(const std::string& outputName) const {
@@ -193,15 +201,20 @@ bool UmbrielWorkspaceBackend::closeWindowById(const std::string& windowId) {
 bool UmbrielWorkspaceBackend::hasVisibleLeftUnderlap(
     const std::string& outputName, int usableLeft, int usableWidth, int screenLeft
 ) const {
-  if (outputName.empty() || usableWidth <= 0) return false;
+  if (outputName.empty() || usableWidth <= 0) {
+    return false;
+  }
   const auto prefix = outputName + ":";
   return std::ranges::any_of(m_windows, [&](const auto& entry) {
     const auto& window = entry.second;
-    return window.visible && window.workspaceId.starts_with(prefix)
+    return window.visible
+        && window.workspaceId.starts_with(prefix)
         && (!window.minimizeState || !window.minimizeState->minimized)
-        && (window.fullscreen || (window.width > 0 && window.x < usableLeft
-        && static_cast<std::int64_t>(window.x) + window.width
-            > (window.maximized || window.floating ? screenLeft : usableLeft)));
+        && (window.fullscreen
+            || (window.width > 0
+                && window.x<usableLeft&& static_cast<std::int64_t>(window.x) + window.width>(
+                    window.maximized || window.floating ? screenLeft : usableLeft
+                )));
   });
 }
 
@@ -229,6 +242,7 @@ void UmbrielWorkspaceBackend::handleStreamReset() {
   m_inspectorWorkspaces.clear();
   m_inspectorRememberedFocus.clear();
   m_workspacesByOutput.clear();
+  m_occupiedWorkspaceIds.clear();
   m_focusedWindowId.reset();
   m_overviewKnown = false;
   m_overviewOpen = false;
@@ -241,28 +255,65 @@ void UmbrielWorkspaceBackend::handleStreamReset() {
 
 void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann::json& data) {
   if (event == "workspaces") {
+    if (!data.is_array()) {
+      kLog.warn("workspaces snapshot must be an array");
+      return;
+    }
+    std::unordered_set<std::string> occupied;
     std::vector<InspectorWorkspace> next;
     std::string rememberedFocus;
-    if (data.is_array()) {
-      for (const auto& entry : data) {
-        if (!entry.is_object())
-          continue;
-        if (compositors::umbriel::inspectorValue<bool>(entry, "focused").value_or(false))
-          rememberedFocus = jsonString(entry, "focused_window");
-        const auto id = jsonString(entry, "id");
-        if (id.empty())
-          continue;
-        next.push_back(
-            {.id = id,
-             .name = jsonString(entry, "name"),
-             .output = jsonString(entry, "output"),
-             .layout = jsonString(entry, "layout"),
-             .index = compositors::umbriel::inspectorValue<int>(entry, "index"),
-             .named = compositors::umbriel::inspectorValue<bool>(entry, "named")}
-        );
+    bool hasInspectorEntries = false;
+    bool hasOccupiedEntries = false;
+    for (const auto& entry : data) {
+      if (!entry.is_object()) {
+        kLog.warn("workspaces snapshot entry must be an object");
+        return;
       }
+      const std::string id = jsonString(entry, "id");
+      if (id.empty()) {
+        kLog.warn("workspaces snapshot entry requires an ID");
+        return;
+      }
+      const auto occupiedIt = entry.find("occupied");
+      const bool entryHasInspector = entry.contains("name")
+          || entry.contains("output")
+          || entry.contains("layout")
+          || entry.contains("index")
+          || entry.contains("named")
+          || entry.contains("focused");
+      if (occupiedIt != entry.end()) {
+        if (!occupiedIt->is_boolean()) {
+          kLog.warn("workspaces snapshot requires a boolean occupied field");
+          return;
+        }
+        hasOccupiedEntries = true;
+        if (occupiedIt->get<bool>()) {
+          occupied.insert(id);
+        }
+      } else if (!entryHasInspector) {
+        kLog.warn("workspaces snapshot requires an ID and boolean occupied field");
+        return;
+      }
+      if (entryHasInspector) {
+        hasInspectorEntries = true;
+      }
+      if (compositors::umbriel::inspectorValue<bool>(entry, "focused").value_or(false)) {
+        rememberedFocus = jsonString(entry, "focused_window");
+      }
+      next.push_back(
+          {.id = id,
+           .name = jsonString(entry, "name"),
+           .output = jsonString(entry, "output"),
+           .layout = jsonString(entry, "layout"),
+           .index = compositors::umbriel::inspectorValue<int>(entry, "index"),
+           .named = compositors::umbriel::inspectorValue<bool>(entry, "named")}
+      );
     }
-    if (next != m_inspectorWorkspaces || rememberedFocus != m_inspectorRememberedFocus) {
+    if (hasOccupiedEntries && occupied != m_occupiedWorkspaceIds) {
+      m_occupiedWorkspaceIds = std::move(occupied);
+      notifyChanged();
+    }
+    if (hasInspectorEntries && (next != m_inspectorWorkspaces || rememberedFocus != m_inspectorRememberedFocus)) {
       m_inspectorRememberedFocus = std::move(rememberedFocus);
       m_inspectorWorkspaces = std::move(next);
       notifyWindowsChanged();
@@ -283,7 +334,6 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
         window.visible = false;
       }
       if (changed) {
-        notifyChanged();
         notifyWindowsChanged();
       }
       return;
@@ -305,11 +355,13 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       window.workspaceId = jsonString(entry, "workspace");
       window.appId = jsonString(entry, "app_id");
       window.title = jsonString(entry, "title");
+      window.scratchpad = jsonString(entry, "scratchpad");
+      window.output = jsonString(entry, "output");
+      window.visible = entry.value("visible", false);
       window.active = entry.value("active", false);
       window.x = entry.value("x", 0);
       window.y = entry.value("y", 0);
       window.width = entry.value("w", 0);
-      window.visible = entry.value("visible", false);
       window.fullscreen = entry.value("fullscreen", false);
       window.maximized = entry.value("maximized", false);
       window.floating = entry.value("floating", false);
@@ -320,12 +372,21 @@ void UmbrielWorkspaceBackend::handleEvent(std::string_view event, const nlohmann
       next.emplace_back(id, std::move(window));
     }
 
-    m_focusedWindowId = std::move(focused);
     if (next == m_windows) {
       return;
     }
+    const bool workspaceChanged =
+        focused != m_focusedWindowId || !std::ranges::equal(next, m_windows, [](const auto& a, const auto& b) {
+          return a.first == b.first
+              && a.second.workspaceId == b.second.workspaceId
+              && a.second.appId == b.second.appId
+              && a.second.title == b.second.title;
+        });
+    m_focusedWindowId = std::move(focused);
     m_windows = std::move(next);
-    notifyChanged();
+    if (workspaceChanged) {
+      notifyChanged();
+    }
     notifyWindowsChanged();
     return;
   }
@@ -371,8 +432,9 @@ std::vector<InspectorWorkspace> UmbrielWorkspaceBackend::inspectorWorkspaces() c
 
 InspectorWindowCapabilities UmbrielWorkspaceBackend::inspectorWindowCapabilities(std::string_view id) const {
   auto details = inspectorWindowDetails(id);
-  if (details && !m_focusedWindowId && m_inspectorRememberedFocus == id)
+  if (details && !m_focusedWindowId && m_inspectorRememberedFocus == id) {
     details->active = true;
+  }
   return details && m_runtime.available() ? compositors::umbriel::inspectorCapabilities(*details, m_inspectorWorkspaces)
                                           : InspectorWindowCapabilities{};
 }
@@ -381,22 +443,25 @@ bool UmbrielWorkspaceBackend::runInspectorWindowAction(
     std::string_view id, InspectorWindowAction action, std::string_view workspaceId
 ) {
   const auto details = inspectorWindowDetails(id);
-  if (!details || !m_runtime.available())
+  if (!details || !m_runtime.available()) {
     return false;
+  }
   std::string focusedId;
   if (compositors::umbriel::inspectorActionNeedsFocus(action)) {
     // Umbriel does not yet accept an expected target on these actions. Recheck
     // immediately before dispatch; this is deliberately not a focus-then-act path.
     // A compositor-side expected-window guard is needed to close the IPC race.
     const auto reply = m_runtime.requestCommand("focused-window");
-    if (!reply || !reply->contains("ok") || !(*reply)["ok"].is_object())
+    if (!reply || !reply->contains("ok") || !(*reply)["ok"].is_object()) {
       return false;
+    }
     focusedId = jsonString((*reply)["ok"], "id");
   }
   const auto fields =
       compositors::umbriel::inspectorActionFields(id, *details, m_inspectorWorkspaces, action, workspaceId, focusedId);
-  if (!fields)
+  if (!fields) {
     return false;
+  }
   const auto name = (*fields)["action"].get<std::string>();
   return m_runtime.requestAction(name, *fields);
 }

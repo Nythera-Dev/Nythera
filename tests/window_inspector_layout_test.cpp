@@ -70,50 +70,63 @@ namespace {
   };
 
   Button* findButton(Node& node, std::string_view text) {
-    if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == text)
+    if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == text) {
       return button;
-    for (const auto& child : node.children())
-      if (auto* found = findButton(*child, text))
+    }
+    for (const auto& child : node.children()) {
+      if (auto* found = findButton(*child, text)) {
         return found;
+      }
+    }
     return nullptr;
   }
 
   template <typename T> T* findControl(Node& node) {
-    if (auto* control = dynamic_cast<T*>(&node))
+    if (auto* control = dynamic_cast<T*>(&node)) {
       return control;
-    for (const auto& child : node.children())
-      if (auto* found = findControl<T>(*child))
+    }
+    for (const auto& child : node.children()) {
+      if (auto* found = findControl<T>(*child)) {
         return found;
+      }
+    }
     return nullptr;
   }
 
   Label* findLabelContaining(Node& node, std::string_view text) {
-    if (auto* label = dynamic_cast<Label*>(&node); label && label->text().contains(text))
+    if (auto* label = dynamic_cast<Label*>(&node); label && label->text().contains(text)) {
       return label;
-    for (const auto& child : node.children())
-      if (auto* found = findLabelContaining(*child, text))
+    }
+    for (const auto& child : node.children()) {
+      if (auto* found = findLabelContaining(*child, text)) {
         return found;
+      }
+    }
     return nullptr;
   }
 
   float buttonBottom(Node& node, std::string_view text, float top = 0.0F) {
     top += node.y();
-    if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == text)
+    if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == text) {
       return top + node.height();
+    }
     for (const auto& child : node.children()) {
-      if (const float bottom = buttonBottom(*child, text, top); bottom >= 0.0F)
+      if (const float bottom = buttonBottom(*child, text, top); bottom >= 0.0F) {
         return bottom;
+      }
     }
     return -1.0F;
   }
 
   float buttonRight(Node& node, std::string_view text, float left = 0.0F) {
     left += node.x();
-    if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == text)
+    if (auto* button = dynamic_cast<Button*>(&node); button && button->label() && button->label()->text() == text) {
       return left + node.width();
+    }
     for (const auto& child : node.children()) {
-      if (const float right = buttonRight(*child, text, left); right >= 0.0F)
+      if (const float right = buttonRight(*child, text, left); right >= 0.0F) {
         return right;
+      }
     }
     return -1.0F;
   }
@@ -142,7 +155,7 @@ int main() {
   i18n::Service::instance().init("en");
   StubRenderer renderer;
   PanelManager host;
-  WaylandConnection wayland{WaylandConnection::ShellProtocols{}};
+  WaylandConnection wayland;
   CompositorPlatform platform(wayland);
   WindowInspectorPanel panel(platform);
   panel.create();

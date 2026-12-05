@@ -484,7 +484,7 @@ namespace {
     favoritesArray.reserve(favorites.size());
     for (const auto& favorite : favorites) {
       toml::table entry;
-      entry.insert("path", favorite.path);
+      entry.insert("path", favorite.configuredPath.empty() ? favorite.path : favorite.configuredPath);
       if (favorite.themeMode.has_value()) {
         entry.insert("theme_mode", std::string(enumToKey(kThemeModes, *favorite.themeMode)));
       }

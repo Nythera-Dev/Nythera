@@ -9,6 +9,6 @@ namespace nythera::launcher {
     std::string error;
   };
 
-  [[nodiscard]] DmenuSocketPathResult resolveDmenuSocketPath();
+  DmenuSocketPathResult resolveDmenuSocketPath();
 
 } // namespace nythera::launcher

@@ -12,3 +12,5 @@ option(
   value: false,
   description: 'Link system Luau instead of the vendored copy in third_party/',
 )
+
+option('pam_service', type: 'string', value: 'login', description: 'PAM service the lock screen authenticates against')

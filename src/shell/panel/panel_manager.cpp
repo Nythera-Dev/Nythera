@@ -14,6 +14,7 @@
 #include "render/scene/input_area.h"
 #include "render/scene/screen_frame_node.h"
 #include "scripting/plugin_id.h"
+#include "scripting/plugin_panel_shell.h"
 #include "shell/bar/bar_corner_shape.h"
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/bar/dynamic_island_style.h"
@@ -22,17 +23,19 @@
 #include "shell/panel/panel_surface_style.h"
 #include "shell/screen_position.h"
 #include "shell/surface/shadow.h"
-#include "ui/tooltip/tooltip_manager.h"
+#include "shell/wayland/background_effect_globals.h"
+#include "shell/wayland/hyprland/focus_grab_service.h"
+#include "shell/wayland/layer_shell.h"
+#include "shell/wayland/layer_surface.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/select_dropdown_popup.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/tooltip/tooltip_manager.h"
 #include "util/string_utils.h"
 #include "util/sys_utils.h"
-#include "wayland/hyprland/focus_grab_service.h"
-#include "wayland/layer_surface.h"
 #include "wayland/wayland_connection.h"
 #include "wayland/wayland_seat.h"
 
@@ -103,8 +106,9 @@ namespace {
     const bool barIsRight = barConfig.position == "right";
     const bool barIsVertical = barIsLeft || barIsRight;
     const std::int32_t mEdge = std::max(0, barConfig.marginEdge);
-    const std::int32_t mStart = std::max(0, barConfig.screenWrap ? barConfig.wrapStartInset : barConfig.marginEnds);
-    const std::int32_t mEnd = std::max(0, barConfig.screenWrap ? barConfig.wrapEndInset : barConfig.marginEnds);
+    const std::int32_t mStart =
+        std::max(0, barConfig.screenWrap ? barConfig.wrapStartInset : barConfig.marginEnds.px());
+    const std::int32_t mEnd = std::max(0, barConfig.screenWrap ? barConfig.wrapEndInset : barConfig.marginEnds.px());
     const std::int32_t thickness = std::max(0, barConfig.thickness);
 
     const std::int32_t left =
@@ -264,7 +268,28 @@ namespace {
     return false;
   }
 
-  [[nodiscard]] float panelRevealContentOpacity(float reveal) {
+  // Edge distance reserved by the other enabled bars on `position` of this output.
+  std::int32_t otherBarsReservedOnEdge(
+      ConfigService* configService, CompositorPlatform* platform, wl_output* output, std::string_view position,
+      std::string_view excludedBarName
+  ) {
+    const WaylandOutput* wlOutput =
+        (platform != nullptr && output != nullptr) ? platform->findOutputByWl(output) : nullptr;
+    std::int32_t total = 0;
+    for (const auto& bar : configService->config().bars) {
+      const BarConfig resolved = wlOutput != nullptr ? ConfigService::resolveForOutput(bar, *wlOutput) : bar;
+      if (!resolved.enabled
+          || !resolved.reserveSpace
+          || resolved.name == excludedBarName
+          || resolved.position != position) {
+        continue;
+      }
+      total += reservedBarEdgeDistance(resolved, configService->config().shell.shadow);
+    }
+    return total;
+  }
+
+  float panelRevealContentOpacity(float reveal) {
     const float v = std::clamp(reveal, 0.0F, 1.0F);
     if (v <= 0.15F) {
       return 0.0F;
@@ -272,8 +297,7 @@ namespace {
     return std::clamp((v - 0.15F) / 0.85F, 0.0F, 1.0F);
   }
 
-  [[nodiscard]] AttachedRevealDirection
-  detachedRevealDirection(std::string_view panelPosition, std::string_view barPosition) {
+  AttachedRevealDirection detachedRevealDirection(std::string_view panelPosition, std::string_view barPosition) {
     if (panelPosition == "top_left" || panelPosition == "top_center" || panelPosition == "top_right") {
       return AttachedRevealDirection::Down;
     }
@@ -294,13 +318,14 @@ namespace {
 
   // Floating screen position for a built-in panel (one of kPanelPositions).
   // "auto" = bar-relative (and the default for any non-built-in panel).
-  [[nodiscard]] std::string resolvePanelPosition(const ConfigService* configService, std::string_view panelId) {
+  std::string resolvePanelPosition(const ConfigService* configService, std::string_view panelId) {
     if (configService == nullptr) {
       return "auto";
     }
     const auto& pc = configService->config().shell.panel;
-    if (panelId == "workspace-map")
+    if (panelId == "workspace-map") {
       return pc.workspaceMapPosition;
+    }
     if (panelId == "control-center") {
       return pc.controlCenterPosition;
     }
@@ -322,7 +347,7 @@ namespace {
     return "auto";
   }
 
-  [[nodiscard]] bool usesConfiguredFloatingLayer(std::string_view panelId) {
+  bool usesConfiguredFloatingLayer(std::string_view panelId) {
     return panelId == "clipboard"
         || panelId == "workspace-map"
         || panelId == "control-center"
@@ -332,15 +357,22 @@ namespace {
         || panelId == "wallpaper";
   }
 
-  [[nodiscard]] LayerShellLayer
+  LayerShellLayer
   resolveFloatingPanelLayer(const ConfigService* configService, std::string_view panelId, const Panel& panel) {
-    if (configService != nullptr && usesConfiguredFloatingLayer(panelId)) {
+    if (configService == nullptr) {
+      return panel.layer();
+    }
+    if (usesConfiguredFloatingLayer(panelId) || scripting::panelLayerFollowsFloating(panel.panelLayerToken())) {
       return layerShellLayerFromConfig(configService->config().shell.panel.floatingLayer);
     }
     return panel.layer();
   }
 
-  [[nodiscard]] bool openNearClickEnabledForPanel(const ConfigService* configService, std::string_view panelId) {
+  LayerShellLayer attachedPanelLayerFromBarPolicy(std::string_view layer) {
+    return layer == "auto" ? LayerShellLayer::Overlay : layerShellLayerFromConfig(layer);
+  }
+
+  bool openNearClickEnabledForPanel(const ConfigService* configService, std::string_view panelId) {
     if (panelId == "tray-drawer") {
       return true;
     }
@@ -352,8 +384,9 @@ namespace {
     const auto pinned = [](PanelPlacement placement, const std::string& position) {
       return placement == PanelPlacement::Floating && position != "auto";
     };
-    if (panelId == "workspace-map")
+    if (panelId == "workspace-map") {
       return !pinned(pc.workspaceMapPlacement, pc.workspaceMapPosition) && pc.openNearClickWorkspaceMap;
+    }
     if (panelId == "control-center") {
       return !pinned(pc.controlCenterPlacement, pc.controlCenterPosition) && pc.openNearClickControlCenter;
     }
@@ -372,8 +405,7 @@ namespace {
     return false;
   }
 
-  [[nodiscard]] bool
-  openNearClickEnabled(const Panel* panel, std::string_view panelId, const ConfigService* configService) {
+  bool openNearClickEnabled(const Panel* panel, std::string_view panelId, const ConfigService* configService) {
     if (panelId.contains(':')) {
       if (panel == nullptr) {
         return false;
@@ -517,6 +549,10 @@ void PanelManager::setBarConfigProvider(
   m_barConfigProvider = std::move(provider);
 }
 
+void PanelManager::setAttachedPanelStateCallback(std::function<void(wl_output*, std::string_view, bool)> callback) {
+  m_attachedPanelStateCallback = std::move(callback);
+}
+
 void PanelManager::setAttachedPanelBarSettledCallback(std::function<bool(wl_output*, std::string_view)> callback) {
   m_attachedPanelBarSettledCallback = std::move(callback);
 }
@@ -530,6 +566,24 @@ void PanelManager::onAttachedBarRevealSettled(wl_output* output, std::string_vie
   }
   startAttachedOpenAnimation();
   requestFrameTick();
+}
+
+void PanelManager::onAttachedBarLayerChanged(
+    wl_output* output, std::string_view barName, std::string_view layerPolicy
+) {
+  if (!isAttachedOpen() || m_output != output || m_layerSurface == nullptr) {
+    return;
+  }
+  if (!m_sourceBarName.empty() && !barName.empty() && m_sourceBarName != barName) {
+    return;
+  }
+  const LayerShellLayer layer = attachedPanelLayerFromBarPolicy(layerPolicy);
+  if (layer == m_panelLayer) {
+    return;
+  }
+  m_clickShield.setLayer(layer);
+  m_layerSurface->setLayer(layer);
+  m_panelLayer = layer;
 }
 
 void PanelManager::registerPanel(const std::string& id, std::unique_ptr<Panel> content) {
@@ -579,11 +633,15 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   }
 
   if (request.output == nullptr && m_platform != nullptr) {
-    request.output = m_platform->focusedInteractiveOutput(std::chrono::milliseconds(1200));
+    // Some compositors place an unpinned surface more accurately than tracked focus; go straight
+    // to the probe below for them.
+    if (!m_platform->prefersOutputProbe()) {
+      request.output = m_platform->focusedInteractiveOutput(std::chrono::milliseconds(1200));
+    }
     if (request.output == nullptr) {
       // No focus source resolved an output (e.g. a compositor with no focus
       // IPC/backend). Ask the compositor which output an unpinned surface lands
-      // on — the focused one — then reopen with that concrete output so all the
+      // on (the focused one), then reopen with that concrete output so all the
       // normal placement (attached, bar-relative, per-output config) applies.
       // Falls back to the arbitrary first output if the probe times out.
       //
@@ -595,7 +653,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
             request.output =
                 probed != nullptr ? probed : m_platform->preferredInteractiveOutput(std::chrono::milliseconds(1200));
             if (request.output == nullptr) {
-              return; // no usable output at all — nothing to open on.
+              return; // no usable output at all, so nothing to open on.
             }
             request.context = context;
             request.sourceBarName = sourceBarName;
@@ -644,7 +702,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   m_activePanelId = panelId;
   m_islandPresentation = request.fromDynamicIsland;
   m_regularIslandAttachment = false;
-  m_stagedIslandReveal = false;
+  m_fullWidthIslandReveal = false;
   m_attachedIslandIndex = -1;
   m_attachedCompactSpan = {};
   m_attachedIslandExpansionProgress = 0.0F;
@@ -676,7 +734,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       resolvedOutputHeight = wlOutput->effectiveLogicalHeight();
     }
   }
-  // Backstop clamp: never request a surface larger than the output — the
+  // Backstop clamp: never request a surface larger than the output; the
   // compositor renders such a surface broken. This is sanity capping, not
   // work-area layout; if the compositor still configures smaller (exclusive
   // zones), buildScene lays out at the configured size.
@@ -731,27 +789,33 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   const bool useFloatingAnchor = !useCenterScreenLayout
       && request.hasAnchorPosition
       && openNearClickEnabled(m_activePanel, m_activePanelId, m_config);
-  if (!request.fromDynamicIsland && activePlacement == PanelPlacement::Attached && !useCenterScreenLayout
+  if (!request.fromDynamicIsland
+      && activePlacement == PanelPlacement::Attached
+      && !useCenterScreenLayout
       && (barConfig.surfaceMode == "islands" || (barConfig.surfaceMode == "full" && barConfig.screenWrap))
       && m_barFrameProvider) {
     const auto frame = m_barFrameProvider(request.output, m_sourceBarName);
     const bool side = barConfig.position == "left" || barConfig.position == "right";
     const float anchor = request.hasAnchorPosition ? (side ? request.anchorY : request.anchorX)
-                                                  : static_cast<float>(side ? outputHeight : outputWidth) / 2;
+                                                   : static_cast<float>(side ? outputHeight : outputWidth) / 2;
     float nearest = std::numeric_limits<float>::max();
-    for (const auto& band : frame.contour.bands) if (band.name == m_sourceBarName) {
-      for (std::size_t i = 0; i < band.spans.size(); ++i) {
-        const auto span = band.spans[i];
-        if (span.end <= span.begin) continue;
-        const float distance = std::abs(anchor - std::clamp(anchor, span.begin, span.end));
-        if (distance < nearest) {
-          nearest = distance;
-          m_attachedIslandIndex = static_cast<int>(i);
-          m_attachedCompactSpan = span;
+    for (const auto& band : frame.contour.bands) {
+      if (band.name == m_sourceBarName) {
+        for (std::size_t i = 0; i < band.spans.size(); ++i) {
+          const auto span = band.spans[i];
+          if (span.end <= span.begin) {
+            continue;
+          }
+          const float distance = std::abs(anchor - std::clamp(anchor, span.begin, span.end));
+          if (distance < nearest) {
+            nearest = distance;
+            m_attachedIslandIndex = static_cast<int>(i);
+            m_attachedCompactSpan = span;
+          }
         }
+        m_fullWidthIslandReveal = barConfig.surfaceMode == "islands" && m_attachedIslandIndex >= 0;
+        break;
       }
-      m_stagedIslandReveal = barConfig.surfaceMode == "islands" && m_attachedIslandIndex >= 0;
-      break;
     }
     if (m_attachedIslandIndex >= 0) {
       m_islandPresentation = m_regularIslandAttachment = true;
@@ -931,7 +995,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
 
   // A filled axis dual-anchors the surface with a requested size of 0: the
   // compositor assigns the extent, subtracting every exclusive zone on the
-  // output (all bars and any third-party client) — the shell never computes
+  // output (all bars and any third-party client); the shell never computes
   // the work area itself. Margins keep the screen padding around the visible
   // body (the shadow bleed sits outside the padding); they override whatever
   // the placement branches above computed on that axis. The default size is
@@ -969,23 +1033,32 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       && outputHeight > 0;
   const LayerShellLayer floatingPanelLayer = resolveFloatingPanelLayer(m_config, m_activePanelId, *m_activePanel);
   const LayerShellLayer panelLayer =
-      useAttachedPlacement ? layerShellLayerFromConfig(barConfig.layer) : floatingPanelLayer;
+      useAttachedPlacement ? attachedPanelLayerFromBarPolicy(barConfig.layer) : floatingPanelLayer;
   m_panelLayer = panelLayer;
 
-  const bool hasFocusGrab =
-      m_platform != nullptr && m_platform->focusGrabService() != nullptr && m_platform->focusGrabService()->available();
+  if (useAttachedPlacement && m_attachedPanelStateCallback != nullptr) {
+    // Promote an Auto host bar before either surface commits, so the bar and its
+    // attached panel enter the Overlay layer together.
+    m_attachedPanelStateCallback(request.output, m_sourceBarName, true);
+  }
+
+  const bool hasFocusGrab = m_platform != nullptr && m_platform->focusGrabService().available();
   // Neither outside-click mechanism works for a panel that must not take keyboard
   // focus: the click shield swallows the click meant for the app below, and the
   // compositor focus grab takes the keyboard.
-  const bool wantsOutsideDismiss =
-      m_activePanel->dismissOnOutsideClick() && m_activePanel->keyboardMode() != LayerShellKeyboard::None
+  const bool wantsOutsideDismiss = m_activePanel->dismissOnOutsideClick()
+      && m_activePanel->keyboardMode() != LayerShellKeyboard::None
       && !m_islandHoverOpen;
   // Two plans: the attached branch falls back to the standalone surface when its
   // layer-shell init fails, and that surface is placed detached.
-  const PanelKeyboardPlan keyboardPlan =
-      resolvePanelKeyboardPlan(m_islandHoverOpen ? LayerShellKeyboard::None : m_activePanel->keyboardMode(), hasFocusGrab, hasFocusGrab && wantsOutsideDismiss, false);
-  const PanelKeyboardPlan attachedKeyboardPlan =
-      resolvePanelKeyboardPlan(m_islandHoverOpen ? LayerShellKeyboard::None : m_activePanel->keyboardMode(), hasFocusGrab, hasFocusGrab && wantsOutsideDismiss, true);
+  const PanelKeyboardPlan keyboardPlan = resolvePanelKeyboardPlan(
+      m_islandHoverOpen ? LayerShellKeyboard::None : m_activePanel->keyboardMode(), hasFocusGrab,
+      hasFocusGrab && wantsOutsideDismiss, false
+  );
+  const PanelKeyboardPlan attachedKeyboardPlan = resolvePanelKeyboardPlan(
+      m_islandHoverOpen ? LayerShellKeyboard::None : m_activePanel->keyboardMode(), hasFocusGrab,
+      hasFocusGrab && wantsOutsideDismiss, true
+  );
 
   if (wantsOutsideDismiss) {
     activateClickShield(panelLayer);
@@ -1021,11 +1094,13 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     surface.setPrepareFrameCallback([this](bool needsUpdate, bool needsLayout) {
       prepareFrame(needsUpdate, needsLayout);
     });
-    surface.setFrameTickCallback([this](float deltaMs) {
+    surface.setFrameTickCallback([this, &surface](float deltaMs) {
       startAttachedOpenAnimation();
-      if (m_activePanel != nullptr) {
-        m_activePanel->onFrameTick(deltaMs);
+      if (m_activePanel == nullptr || m_renderContext == nullptr) {
+        return;
       }
+      m_renderContext->makeCurrent(surface.renderTarget());
+      m_activePanel->onFrameTick(deltaMs, surface.renderTarget().renderer());
     });
     surface.setAnimationManager(&m_animations);
   };
@@ -1050,6 +1125,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_detachedBleedRight = 0;
     m_detachedBleedBottom = 0;
     m_attachedBackgroundOpacity = 1.0F;
+    m_detachedBackgroundOpacity = 1.0F;
     m_attachedContactShadow = false;
     m_attachedRevealProgress = 1.0F;
     m_attachedIslandExpansionProgress = 0.0F;
@@ -1063,7 +1139,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_contentFit = {};
     m_attachedToBar = false;
     m_regularIslandAttachment = false;
-    m_stagedIslandReveal = false;
+    m_fullWidthIslandReveal = false;
     m_attachedIslandIndex = -1;
     m_attachedCompactSpan = {};
     m_attachedOpenAnimationPending = false;
@@ -1099,11 +1175,22 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
 
     const auto crossPad = static_cast<std::uint32_t>(std::max(0, crossOutsetStart + crossOutsetEnd));
     const auto mainPad = static_cast<std::uint32_t>(std::max(0, mainBleedAway));
+    // A card taller (or wider, beside a side bar) than the room the bar leaves would run off the
+    // output; shrink it to fit so a small screen keeps the whole card visible.
+    if (resolvedOutputHeight > 0 && !barIsVertical) {
+      const std::int32_t room = barIsBottom ? barRect.top + barConfig.panelOverlap - screenPadding
+                                            : outputHeight - (barRect.bottom - barConfig.panelOverlap) - screenPadding;
+      panelHeight = std::min(panelHeight, static_cast<std::uint32_t>(std::max(1, room)));
+    } else if (resolvedOutputWidth > 0 && barIsVertical) {
+      const std::int32_t room = barIsLeft ? outputWidth - (barRect.right - barConfig.panelOverlap) - screenPadding
+                                          : barRect.left + barConfig.panelOverlap - screenPadding;
+      panelWidth = std::min(panelWidth, static_cast<std::uint32_t>(std::max(1, room)));
+    }
     std::uint32_t surfaceWidth = barIsVertical ? (panelWidth + mainPad) : (panelWidth + crossPad);
     std::uint32_t surfaceHeight = barIsVertical ? (panelHeight + crossPad) : (panelHeight + mainPad);
 
     // Bar visible rect in screen coords, derived from BarConfig + output dimensions.
-    const std::int32_t mEnds = std::max(0, barConfig.marginEnds);
+    const std::int32_t mEnds = std::max(0, barConfig.marginEnds.px());
     const std::int32_t barLeft = barRect.left;
     const std::int32_t barTop = barRect.top;
     const std::int32_t barRight = barRect.right;
@@ -1181,10 +1268,14 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       const auto neck = std::max(0, barConfig.thickness);
       if (barIsVertical) {
         surfaceWidth += static_cast<std::uint32_t>(neck);
-        if (barIsLeft) surfaceX -= neck;
+        if (barIsLeft) {
+          surfaceX -= neck;
+        }
       } else {
         surfaceHeight += static_cast<std::uint32_t>(neck);
-        if (!barIsBottom) surfaceY -= neck;
+        if (!barIsBottom) {
+          surfaceY -= neck;
+        }
       }
     }
 
@@ -1208,9 +1299,9 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_panelVisualWidth = panelWidth;
     m_panelVisualHeight = panelHeight;
     m_islandBarOpacity = barConfig.backgroundOpacity;
-    m_attachedBackgroundOpacity = m_islandPresentation ? shell::panel_surface::backgroundOpacity(m_config)
+    m_attachedBackgroundOpacity = m_islandPresentation  ? shell::panel_surface::backgroundOpacity(m_config)
         : m_activePanel->inheritsBarBackgroundOpacity() ? barConfig.backgroundOpacity
-                                                       : m_activePanel->attachedBackgroundOpacityOverride();
+                                                        : m_activePanel->attachedBackgroundOpacityOverride();
     m_attachedContactShadow = !m_islandPresentation && barConfig.contactShadow;
     m_attachedRevealProgress = 0.0F;
     m_attachedIslandExpansionProgress = 0.0F;
@@ -1273,7 +1364,8 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     // config edge; subtracting the bar's own reservation on the main axis avoids
     // double-counting it. With no other reservation this matches the old absolute
     // placement; it self-corrects by the external reservation when one exists.
-    const std::int32_t barReserved = !barConfig.screenWrap && barConfig.reserveSpace ? reservedBarEdgeDistance(barConfig, shadowConfig) : 0;
+    const std::int32_t barReserved =
+        !barConfig.screenWrap && barConfig.reserveSpace ? reservedBarEdgeDistance(barConfig, shadowConfig) : 0;
     std::uint32_t attachedAnchor = LayerShellAnchor::Top | LayerShellAnchor::Left;
     std::int32_t attachedMarginTop = surfaceY;
     std::int32_t attachedMarginRight = 0;
@@ -1293,14 +1385,24 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       attachedMarginTop = surfaceY - barReserved;
     }
 
+    // Joined Screen Wrap panels share an output-local contour. Only usable-area
+    // placement needs to compensate for the bar on the other axis.
+    const std::int32_t exclusiveZone = barConfig.screenWrap ? -1 : 0;
+    auto& crossMargin = barIsVertical ? attachedMarginTop : attachedMarginLeft;
+    crossMargin = attached_panel::crossAxisLayerMargin(
+        crossMargin, exclusiveZone,
+        otherBarsReservedOnEdge(m_config, m_platform, request.output, barIsVertical ? "top" : "left", barConfig.name)
+    );
+
     auto attachedConfig = LayerSurfaceConfig{
         .nameSpace = m_regularIslandAttachment && barConfig.screenWrap ? "nythera-joined-tool"
-            : m_config->config().shell.panel.snapshotBlur ? "nythera-snapshot-panel" : "nythera-attached-panel",
+            : m_config->config().shell.panel.snapshotBlur              ? "nythera-snapshot-panel"
+                                                                       : "nythera-attached-panel",
         .layer = panelLayer,
         .anchor = attachedAnchor,
         .width = surfaceWidth,
         .height = surfaceHeight,
-        .exclusiveZone = barConfig.screenWrap ? -1 : 0,
+        .exclusiveZone = exclusiveZone,
         .marginTop = attachedMarginTop,
         .marginRight = attachedMarginRight,
         .marginBottom = attachedMarginBottom,
@@ -1332,7 +1434,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       m_surface->setInputRegion(
           {InputRect{m_panelInsetX, m_panelInsetY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)}}
       );
-      m_surface->setBlurRegion({});
+      m_layerSurface->setBlurRegion({});
       publishAttachedPanelGeometry(m_attachedRevealProgress);
       m_surface->requestRedraw();
       if (hasFocusGrab && wantsOutsideDismiss) {
@@ -1366,6 +1468,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_panelVisualWidth = 0;
     m_panelVisualHeight = 0;
     m_attachedBackgroundOpacity = 1.0F;
+    m_detachedBackgroundOpacity = 1.0F;
     m_attachedContactShadow = false;
     m_attachedRevealProgress = 1.0F;
     m_attachedIslandExpansionProgress = 0.0F;
@@ -1377,11 +1480,14 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_attachedPanelGeometry.reset();
     m_contentFit.attachedSlotGeometry.reset();
     m_regularIslandAttachment = false;
-    m_stagedIslandReveal = false;
+    m_fullWidthIslandReveal = false;
     m_attachedIslandIndex = -1;
     m_attachedCompactSpan = {};
     m_attachedOpenAnimationPending = false;
     kLog.warn("panel manager: attached layer-shell failed for \"{}\", falling back to standalone", panelId);
+    if (m_attachedPanelStateCallback != nullptr) {
+      m_attachedPanelStateCallback(request.output, m_sourceBarName, false);
+    }
     if (m_panelLayer != floatingPanelLayer) {
       m_clickShield.setLayer(floatingPanelLayer);
       m_panelLayer = floatingPanelLayer;
@@ -1402,6 +1508,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   m_detachedBleedRight = detachedShadowBleed.right;
   m_detachedBleedBottom = detachedShadowBleed.down;
   m_attachedBackgroundOpacity = 1.0F;
+  m_detachedBackgroundOpacity = 1.0F;
   m_attachedContactShadow = false;
   m_attachedRevealProgress = 1.0F;
   m_attachedIslandExpansionProgress = 0.0F;
@@ -1436,7 +1543,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   m_surface->setInputRegion(
       {InputRect{m_panelInsetX, m_panelInsetY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)}}
   );
-  m_surface->setBlurRegion({});
+  m_layerSurface->setBlurRegion({});
   // Activate outside-click dismissal (focus grab or click shield).
   if (hasFocusGrab && wantsOutsideDismiss) {
     activateFocusGrab();
@@ -1463,8 +1570,7 @@ void PanelManager::activateClickShield(LayerShellLayer layer) {
   }
   // Hyprland: prefer the native focus-grab path. Skip the shield and let
   // activateFocusGrab handle it later.
-  auto* grabService = m_platform->focusGrabService();
-  if (grabService != nullptr && grabService->available()) {
+  if (m_platform->focusGrabService().available()) {
     return;
   }
   std::vector<wl_output*> outputs;
@@ -1481,14 +1587,14 @@ void PanelManager::activateFocusGrab() {
   if (m_platform == nullptr || m_wlSurface == nullptr) {
     return;
   }
-  auto* grabService = m_platform->focusGrabService();
-  if (grabService == nullptr || !grabService->available()) {
+  auto& grabService = m_platform->focusGrabService();
+  if (!grabService.available()) {
     return;
   }
   // Whitelist the panel, bars, and panel-owned popups. Clicks on whitelisted
   // surfaces pass through normally. Clicks anywhere else clear the grab and
   // close the panel.
-  m_focusGrab = grabService->createGrab();
+  m_focusGrab = grabService.createGrab();
   if (m_focusGrab == nullptr) {
     return;
   }
@@ -1497,7 +1603,7 @@ void PanelManager::activateFocusGrab() {
       closePanel();
     }
   });
-  grabService->setPopupGrabHost(this);
+  m_platform->wayland().setPopupGrabHost(this);
 
   // Start with the panel as the sole surface so the compositor cannot choose a
   // bar as the initial keyboard target.
@@ -1519,12 +1625,12 @@ void PanelManager::applyKeyboardRelaxation(LayerShellKeyboard mode) {
     return;
   }
 
-  auto* grabService = m_platform->focusGrabService();
-  if (grabService == nullptr || !grabService->available()) {
+  auto& grabService = m_platform->focusGrabService();
+  if (!grabService.available()) {
     return;
   }
 
-  auto replacement = grabService->createGrab();
+  auto replacement = grabService.createGrab();
   if (replacement == nullptr) {
     return;
   }
@@ -1545,7 +1651,7 @@ void PanelManager::applyKeyboardRelaxation(LayerShellKeyboard mode) {
   m_focusGrab.reset();
   m_layerSurface->setKeyboardInteractivity(mode);
   m_focusGrab = std::move(replacement);
-  grabService->setPopupGrabHost(this);
+  m_platform->wayland().setPopupGrabHost(this);
 
   // Keep the first commit limited to the previous focus surface. The
   // compositor may choose any surface when a grab first becomes active.
@@ -1590,10 +1696,8 @@ bool PanelManager::isFocusGrabWhitelistSurface(wl_surface* surface) const {
 
 void PanelManager::deactivateOutsideClickHandlers() {
   m_clickShield.deactivate();
-  if (m_platform != nullptr) {
-    if (auto* svc = m_platform->focusGrabService(); svc != nullptr && svc->popupGrabHost() == this) {
-      svc->setPopupGrabHost(nullptr);
-    }
+  if (m_platform != nullptr && m_platform->wayland().popupGrabHost() == this) {
+    m_platform->wayland().setPopupGrabHost(nullptr);
   }
   m_focusGrab.reset();
   m_focusGrabPopupSurfaces.clear();
@@ -1626,7 +1730,7 @@ void PanelManager::closePanel(bool animateClose) {
           }
         });
       };
-      if (m_stagedIslandReveal) {
+      if (stagesIslandExpansion()) {
         const auto collapseIsland = [this, gen, destroyAfterClose] {
           if (m_destroyGeneration != gen || !m_closing) {
             return;
@@ -1654,7 +1758,8 @@ void PanelManager::closePanel(bool animateClose) {
         }
       } else {
         m_animations.animate(
-            m_attachedRevealProgress, 0.0F, Style::animNormal, Easing::EaseInOutQuad,
+            m_attachedRevealProgress, 0.0F, Style::animNormal,
+            usesChamferedIslandReveal() ? attached_panel::islandDepthEasing : Easing::EaseInOutQuad,
             [this](float v) { applyAttachedReveal(v); }, destroyAfterClose, m_attachedRevealClipNode
         );
       }
@@ -1706,7 +1811,7 @@ void PanelManager::closePanelForCapture(std::function<void()> afterClose) {
   m_surface->setFrameTickCallback({});
   m_surface->setUpdateCallback({});
   m_surface->setSceneRoot(nullptr);
-  m_surface->clearBlurRegion();
+  m_layerSurface->setBlurRegion({});
   m_surface->setOpaque(false);
   m_surface->setInputRegion({});
   m_surface->discardPendingFrameCallback();
@@ -1748,6 +1853,8 @@ void PanelManager::handleCaptureCloseFrame(void* data, wl_callback* callback, st
 
 void PanelManager::destroyPanel() {
   m_resizeDrag.active = false;
+  wl_output* const attachedOutput = m_attachedToBar ? m_output : nullptr;
+  const std::string attachedBarName = m_sourceBarName;
   m_captureCloseTimer.stop();
   if (m_captureCloseFrame != nullptr) {
     wl_callback_destroy(m_captureCloseFrame);
@@ -1767,7 +1874,7 @@ void PanelManager::destroyPanel() {
   m_attachedPopupCount = 0;
   m_inputDispatcher.setSceneRoot(nullptr);
   // Hover leave only fades tooltips asynchronously. Destroy them (and any
-  // open context menu) before the layer surface — xdg_popup must die first.
+  // open context menu) before the layer surface: xdg_popup must die first.
   TooltipManager::instance().restoreBarTooltipsForPanel(m_activePanelId);
   TooltipManager::instance().forceDestroy();
   if (m_activePopup != nullptr) {
@@ -1806,6 +1913,7 @@ void PanelManager::destroyPanel() {
   m_detachedBleedRight = 0;
   m_detachedBleedBottom = 0;
   m_attachedBackgroundOpacity = 1.0F;
+  m_detachedBackgroundOpacity = 1.0F;
   m_attachedContactShadow = false;
   m_attachedRevealProgress = 1.0F;
   m_attachedIslandExpansionProgress = 0.0F;
@@ -1819,12 +1927,15 @@ void PanelManager::destroyPanel() {
   m_contentFit = {};
   m_attachedToBar = false;
   m_regularIslandAttachment = false;
-  m_stagedIslandReveal = false;
+  m_fullWidthIslandReveal = false;
   m_attachedIslandIndex = -1;
   m_attachedCompactSpan = {};
   m_attachedOpenAnimationPending = false;
   if (m_platform != nullptr) {
     m_platform->stopKeyRepeat();
+  }
+  if (attachedOutput != nullptr && m_attachedPanelStateCallback) {
+    m_attachedPanelStateCallback(attachedOutput, attachedBarName, false);
   }
   if (m_panelClosedCallback) {
     m_panelClosedCallback();
@@ -1868,6 +1979,24 @@ void PanelManager::togglePanel(const std::string& panelId, const PanelOpenReques
   }
 }
 
+void PanelManager::showPanel(const std::string& panelId, PanelOpenRequest request) {
+  if (m_persistentHost.hasPanel(panelId)) {
+    if (!m_persistentHost.isOpen(panelId)) {
+      openPanel(panelId, request);
+    }
+    return;
+  }
+  // A closing panel is treated as closed, so it comes back rather than finishing its exit.
+  if (isOpen() && !m_closing && m_activePanelId == panelId && m_activePanel != nullptr) {
+    if (!request.context.empty() && !m_activePanel->isContextActive(request.context)) {
+      m_activePanel->onOpen(request.context);
+    }
+    refresh();
+    return;
+  }
+  openPanel(panelId, request);
+}
+
 void PanelManager::togglePanel(const std::string& panelId) {
   if (m_persistentHost.hasPanel(panelId)) {
     if (m_persistentHost.isOpen(panelId)) {
@@ -1909,8 +2038,9 @@ void PanelManager::beginPanelResize(float sceneX, float sceneY) {
       || !m_layerSurface
       || !m_surface
       || (m_islandPresentation && !m_regularIslandAttachment)
-      || m_contentFit.enabled)
+      || m_contentFit.enabled) {
     return;
+  }
   m_resizeDrag = {
       .active = true,
       .left = resizeFromLeft(),
@@ -1932,13 +2062,15 @@ void PanelManager::beginPanelResize(float sceneX, float sceneY) {
 }
 
 bool PanelManager::handleResizePointer(const PointerEvent& event) {
-  if (!m_resizeDrag.active || !m_surface || !m_activePanel)
+  if (!m_resizeDrag.active || !m_surface || !m_activePanel) {
     return false;
+  }
   if (event.type == PointerEvent::Type::Motion) {
     const auto& drag = m_resizeDrag;
     const auto* output = m_platform->findOutputByWl(m_output);
-    if (!output)
+    if (!output) {
       return true;
+    }
     // Use the configured surface extent, not a pending requested size, to
     // reconstruct the pointer in output coordinates on bottom/right anchors.
     const auto actualW = static_cast<float>(static_cast<int>(m_surface->width()) - drag.extraWidth);
@@ -1957,8 +2089,9 @@ bool PanelManager::handleResizePointer(const PointerEvent& event) {
     const int height = target.height;
     const int dx = width - static_cast<int>(m_panelVisualWidth);
     const int dy = height - static_cast<int>(m_panelVisualHeight);
-    if (dx == 0 && dy == 0)
+    if (dx == 0 && dy == 0) {
       return true;
+    }
     m_panelVisualWidth = static_cast<std::uint32_t>(width);
     m_panelVisualHeight = static_cast<std::uint32_t>(height);
     m_panelScreenRect = target;
@@ -2014,19 +2147,25 @@ bool PanelManager::onPointerEvent(const PointerEvent& event) {
   if (!isOpen() || m_inTransition) {
     return false;
   }
-  if (handleResizePointer(event))
+  if (handleResizePointer(event)) {
     return true;
+  }
 
-  if (m_islandPresentation && event.surface == m_wlSurface
-      && event.type == PointerEvent::Type::Button && event.pressed) {
+  if (m_islandPresentation
+      && event.surface == m_wlSurface
+      && event.type == PointerEvent::Type::Button
+      && event.pressed) {
     // The native host owns the neck while open, so an explicit click on that
     // neck must pin here rather than waiting for the hidden compact surface.
     const auto& edge = m_islandBar.position;
     const auto neck = static_cast<float>(m_islandBar.thickness);
     const bool onNeck = edge == "top" ? event.sy < neck
-        : edge == "bottom" ? event.sy >= static_cast<float>(m_surface->height()) - neck
-        : edge == "left" ? event.sx < neck : event.sx >= static_cast<float>(m_surface->width()) - neck;
-    if (onNeck) m_islandPinned = true;
+        : edge == "bottom"            ? event.sy >= static_cast<float>(m_surface->height()) - neck
+        : edge == "left"              ? event.sx < neck
+                                      : event.sx >= static_cast<float>(m_surface->width()) - neck;
+    if (onNeck) {
+      m_islandPinned = true;
+    }
     promoteIslandInteraction();
   }
 
@@ -2350,16 +2489,20 @@ std::optional<LayerPopupParentContext> PanelManager::fallbackPopupParentContext(
     return std::nullopt;
   }
 
-  LayerPopupParentContext context;
-  context.surface = m_wlSurface;
-  context.layerSurface = m_layerSurface->layerSurface();
-  context.output = m_output;
-  context.width = m_surface->width();
-  context.height = m_surface->height();
-  if (context.layerSurface == nullptr || context.width == 0 || context.height == 0) {
+  const std::uint32_t width = m_surface->width();
+  const std::uint32_t height = m_surface->height();
+  zwlr_layer_surface_v1* layerSurface = m_layerSurface->layerSurface();
+  if (layerSurface == nullptr || width == 0 || height == 0) {
     return std::nullopt;
   }
-  return context;
+  return LayerPopupParentContext{
+      .surface = m_wlSurface,
+      .attach = LayerShell::popupAttach(layerSurface),
+      .layerSurface = layerSurface,
+      .output = m_output,
+      .width = width,
+      .height = height,
+  };
 }
 
 std::optional<LayerPopupParentContext>
@@ -2373,14 +2516,24 @@ PanelManager::popupParentContextForPanel(std::string_view panelId) const noexcep
   return fallbackPopupParentContext();
 }
 
-void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
-  if (m_persistentHost.onKeyboardEvent(event)) {
+void PanelManager::onKeyboardFocusLost(wl_surface* surface) {
+  m_persistentHost.onKeyboardFocusLost(surface);
+  if (surface == nullptr || !isOpen() || m_activePanel == nullptr) {
     return;
   }
-  // m_inTransition means the surface is still initializing.
-  // Keyboard events during this window must be ignored.
-  if (!isOpen() || m_inTransition) {
-    return;
+  const bool onSelectPopup =
+      m_selectPopup != nullptr && m_selectPopup->isSelectDropdownOpen() && surface == m_selectPopup->wlSurface();
+  if (surface == m_wlSurface || onSelectPopup) {
+    m_activePanel->onKeyboardFocusLost();
+  }
+}
+
+bool PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
+  if (m_persistentHost.onKeyboardEvent(event)) {
+    return true;
+  }
+  if (!isOpen()) {
+    return false;
   }
 
   // Gate on compositor focus: route keys only when the surface owning this panel
@@ -2391,18 +2544,18 @@ void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
     const bool onSelectPopup =
         (m_selectPopup != nullptr && m_selectPopup->isSelectDropdownOpen() && kbSurface == m_selectPopup->wlSurface());
     if (!onPanel && !onSelectPopup) {
-      return;
+      return false;
     }
   }
 
   if (m_selectPopup != nullptr && m_selectPopup->isSelectDropdownOpen()) {
     m_selectPopup->onKeyboardEvent(event);
-    return;
+    return true;
   }
 
   if (event.pressed && KeybindMatcher::matches(KeybindAction::Cancel, event.sym, event.modifiers)) {
     if (m_activePanel != nullptr
-        && m_activePanel->handleGlobalKey(event.sym, event.modifiers, event.pressed, event.preedit)) {
+        && m_activePanel->handleGlobalKey(event.sym, event.modifiers, event.pressed, event.preedit, event.repeat)) {
       if (m_surface != nullptr && m_sceneRoot != nullptr && (m_sceneRoot->paintDirty() || m_sceneRoot->layoutDirty())) {
         if (m_sceneRoot->layoutDirty()) {
           m_surface->requestLayout();
@@ -2410,7 +2563,7 @@ void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
           m_surface->requestRedraw();
         }
       }
-      return;
+      return true;
     }
     if (m_activePanel != nullptr && m_activePanel->dismissTransientUi()) {
       if (m_surface != nullptr && m_sceneRoot != nullptr && (m_sceneRoot->paintDirty() || m_sceneRoot->layoutDirty())) {
@@ -2420,10 +2573,10 @@ void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
           m_surface->requestRedraw();
         }
       }
-      return;
+      return true;
     }
     closePanel();
-    return;
+    return true;
   }
 
   // A focused text input owns plain printable keys; the panel's global key
@@ -2435,7 +2588,7 @@ void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
 
   if (!reserveForTextInput
       && m_activePanel != nullptr
-      && m_activePanel->handleGlobalKey(event.sym, event.modifiers, event.pressed, event.preedit)) {
+      && m_activePanel->handleGlobalKey(event.sym, event.modifiers, event.pressed, event.preedit, event.repeat)) {
     if (m_surface != nullptr && m_sceneRoot != nullptr && (m_sceneRoot->paintDirty() || m_sceneRoot->layoutDirty())) {
       if (m_sceneRoot->layoutDirty()) {
         m_surface->requestLayout();
@@ -2443,7 +2596,7 @@ void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
         m_surface->requestRedraw();
       }
     }
-    return;
+    return true;
   }
 
   m_inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
@@ -2454,24 +2607,29 @@ void PanelManager::onKeyboardEvent(const KeyboardEvent& event) {
       m_surface->requestRedraw();
     }
   }
+  return true;
 }
 
 void PanelManager::promoteIslandInteraction() {
-  if (!m_islandPresentation || !m_islandHoverOpen) return;
+  if (!m_islandPresentation || !m_islandHoverOpen) {
+    return;
+  }
   m_islandHoverOpen = false;
   if (m_layerSurface && m_activePanel && m_activePanel->keyboardMode() != LayerShellKeyboard::None) {
     m_layerSurface->setKeyboardInteractivity(LayerShellKeyboard::Exclusive);
     const auto generation = m_destroyGeneration;
     m_keyboardRelaxTimer.start(std::chrono::milliseconds(180), [this, generation] {
-      if (generation == m_destroyGeneration && isOpen() && !m_closing)
+      if (generation == m_destroyGeneration && isOpen() && !m_closing) {
         applyKeyboardRelaxation(LayerShellKeyboard::OnDemand);
+      }
     });
   }
 }
 
 bool PanelManager::pointerHoldsPanel() const noexcept {
   return (m_islandPresentation && m_islandPinned)
-      || (m_islandPresentation && m_inputDispatcher.focusedArea()
+      || (m_islandPresentation
+          && m_inputDispatcher.focusedArea()
           && m_inputDispatcher.focusedArea()->retainsFocusOnPointerRelease())
       || m_pointerInside
       || m_attachedPopupCount > 0
@@ -2484,7 +2642,7 @@ void PanelManager::applyAttachedReveal(float progress) {
   m_attachedRevealProgress = std::clamp(progress, 0.0F, 1.0F);
   if (!m_attachedToBar || m_attachedRevealClipNode == nullptr || m_sceneRoot == nullptr) {
     if (m_attachedToBar && m_surface != nullptr) {
-      m_surface->clearBlurRegion();
+      m_layerSurface->setBlurRegion({});
     }
     return;
   }
@@ -2533,7 +2691,7 @@ void PanelManager::applyAttachedReveal(float progress) {
     const float extent = side ? panelH : panelW;
     const float surfaceExtent = side ? h : w;
     const float cross = attached_panel::mainAxisRevealClipExtent(
-        surfaceExtent, m_islandCompactExtent, extent, m_attachedRevealProgress, m_stagedIslandReveal
+        surfaceExtent, m_islandCompactExtent, extent, m_attachedRevealProgress, m_fullWidthIslandReveal
     );
     const float inset = ((side ? h : w) - cross) / 2.0F;
     clipX = side ? 0.0F : inset;
@@ -2544,12 +2702,31 @@ void PanelManager::applyAttachedReveal(float progress) {
     m_attachedRevealClipNode->setFrameSize(side ? w : cross, side ? cross : h);
     m_attachedRevealContentNode->setPosition(contentX - (side ? 0.0F : inset), contentY - (side ? inset : 0.0F));
   }
-  if (m_stagedIslandReveal && m_attachedRevealContentNode != nullptr) {
-    const auto clip = attached_panel::stagedPanelBodyClip(
-        m_attachedRevealDirection, w, h, static_cast<float>(m_panelInsetX), static_cast<float>(m_panelInsetY),
-        panelW, panelH
-    );
-    clipX = clip.x; clipY = clip.y; clipW = clip.width; clipH = clip.height;
+  std::optional<attached_panel::IslandRevealBounds> chamferedReveal;
+  if (m_fullWidthIslandReveal && m_attachedRevealContentNode != nullptr) {
+    const float insetX = static_cast<float>(m_panelInsetX);
+    const float insetY = static_cast<float>(m_panelInsetY);
+    const float origin = side ? m_islandSurfaceY : m_islandSurfaceX;
+    if (usesChamferedIslandReveal()) {
+      const float panelStart = origin + (side ? insetY : insetX);
+      const auto target = joinedPanelFrameSpan(
+          {panelStart, panelStart + (side ? panelH : panelW)},
+          static_cast<float>(side ? m_islandOutputHeight : m_islandOutputWidth),
+          static_cast<float>(m_islandBar.wrapJoinDistance), static_cast<float>(m_islandBar.thickness)
+      );
+      chamferedReveal = attached_panel::islandRevealBounds(
+          m_attachedCompactSpan, target, side ? panelW : panelH, m_attachedRevealProgress
+      );
+    }
+    const auto clip = chamferedReveal
+        ? attached_panel::islandBodyRevealClip(
+              m_attachedRevealDirection, insetX, insetY, panelW, panelH, origin, *chamferedReveal
+          )
+        : attached_panel::stagedPanelBodyClip(m_attachedRevealDirection, w, h, insetX, insetY, panelW, panelH);
+    clipX = clip.x;
+    clipY = clip.y;
+    clipW = clip.width;
+    clipH = clip.height;
     m_attachedRevealClipNode->setPosition(clipX, clipY);
     m_attachedRevealClipNode->setFrameSize(clipW, clipH);
     m_attachedRevealContentNode->setPosition(contentX - clipX, contentY - clipY);
@@ -2570,12 +2747,18 @@ void PanelManager::applyAttachedReveal(float progress) {
       contour.rail = static_cast<float>(m_islandBar.wrapWidth);
       contour.radius = static_cast<float>(m_islandBar.wrapRadius);
       contour.depth = static_cast<float>(m_islandBar.thickness) + (side ? panelW : panelH) * m_attachedRevealProgress;
-      contour.islandRadius = std::min(static_cast<float>(m_islandBar.radius), static_cast<float>(m_islandBar.thickness) / 2);
-      contour.join = 2.0F * std::min(contour.islandRadius, (static_cast<float>(m_islandBar.thickness) - contour.rail) / 2);
-      contour.edge = m_attachedBarPosition == "right" ? 1 : m_attachedBarPosition == "bottom" ? 2 : m_attachedBarPosition == "left" ? 3 : 0;
+      contour.islandRadius =
+          std::min(static_cast<float>(m_islandBar.radius), static_cast<float>(m_islandBar.thickness) / 2);
+      contour.join =
+          2.0F * std::min(contour.islandRadius, (static_cast<float>(m_islandBar.thickness) - contour.rail) / 2);
+      contour.edge = m_attachedBarPosition == "right" ? 1
+          : m_attachedBarPosition == "bottom"         ? 2
+          : m_attachedBarPosition == "left"           ? 3
+                                                      : 0;
       const float extent = side ? panelH : panelW;
       const float cross = std::lerp(m_islandCompactExtent, extent, m_attachedRevealProgress);
-      const float islandProgress = m_stagedIslandReveal ? m_attachedIslandExpansionProgress : m_attachedRevealProgress;
+      const float islandProgress =
+          stagesIslandExpansion() ? m_attachedIslandExpansionProgress : m_attachedRevealProgress;
       const float center = side ? m_islandSurfaceY + static_cast<float>(m_panelInsetY) + panelH / 2
                                 : m_islandSurfaceX + static_cast<float>(m_panelInsetX) + panelW / 2;
       contour.islands[1] = {center - cross / 2, center + cross / 2};
@@ -2584,12 +2767,11 @@ void PanelManager::applyAttachedReveal(float progress) {
                                  : m_islandSurfaceX + static_cast<float>(m_panelInsetX);
         contour.islands[1] = {
             std::lerp(m_attachedCompactSpan.begin, begin, islandProgress),
-            std::lerp(m_attachedCompactSpan.end, begin + extent, islandProgress)};
+            std::lerp(m_attachedCompactSpan.end, begin + extent, islandProgress)
+        };
       }
       const float opacity = std::lerp(m_islandBarOpacity, m_attachedBackgroundOpacity, m_attachedRevealProgress);
-      const bool islandVisible = m_stagedIslandReveal
-          ? islandProgress > 0.001F || m_attachedRevealProgress > 0.001F
-          : m_attachedRevealProgress > 0.001F;
+      const bool islandVisible = islandProgress > 0.001F || m_attachedRevealProgress > 0.001F;
       m_islandFrame->setVisible(!(m_regularIslandAttachment && m_islandBar.screenWrap) && islandVisible);
       m_islandFrame->setSize(w, h);
       auto shared = m_islandFrameProvider ? m_islandFrameProvider() : ScreenFrameStyle{};
@@ -2601,26 +2783,42 @@ void PanelManager::applyAttachedReveal(float progress) {
           });
           // Use the same replacement contour as the bar, including when the
           // unwrapped native host owns the portion below the bar edge.
-          for (auto& band : shared.contour.bands) if (band.name == m_sourceBarName) {
-            band.spans[static_cast<std::size_t>(m_attachedIslandIndex)] = {
-                std::min(m_attachedCompactSpan.begin, contour.islands[1].begin),
-                std::max(m_attachedCompactSpan.end, contour.islands[1].end)};
-            appendScreenFrameTool(shared.contour, band, contour.islands[1],
-                static_cast<float>(m_islandBar.marginEdge) + contour.depth, m_attachedIslandIndex);
-            break;
+          for (auto& band : shared.contour.bands) {
+            if (band.name == m_sourceBarName) {
+              band.spans[static_cast<std::size_t>(m_attachedIslandIndex)] = {
+                  std::min(m_attachedCompactSpan.begin, contour.islands[1].begin),
+                  std::max(m_attachedCompactSpan.end, contour.islands[1].end)
+              };
+              appendScreenFrameTool(
+                  shared.contour, band, contour.islands[1], static_cast<float>(m_islandBar.marginEdge) + contour.depth,
+                  m_attachedIslandIndex
+              );
+              break;
+            }
           }
           const auto edgeDepth = static_cast<float>(m_islandBar.marginEdge + m_islandBar.thickness);
-          if (contour.edge == 0) shared.exclusion = {0, 0, static_cast<float>(m_islandOutputWidth), edgeDepth};
-          else if (contour.edge == 3) shared.exclusion = {0, 0, edgeDepth, static_cast<float>(m_islandOutputHeight)};
-          else if (contour.edge == 2) shared.exclusion = {0, static_cast<float>(m_islandOutputHeight) - edgeDepth,
-              static_cast<float>(m_islandOutputWidth), edgeDepth};
-          else shared.exclusion = {static_cast<float>(m_islandOutputWidth) - edgeDepth, 0, edgeDepth,
-              static_cast<float>(m_islandOutputHeight)};
+          if (contour.edge == 0) {
+            shared.exclusion = {0, 0, static_cast<float>(m_islandOutputWidth), edgeDepth};
+          } else if (contour.edge == 3) {
+            shared.exclusion = {0, 0, edgeDepth, static_cast<float>(m_islandOutputHeight)};
+          } else if (contour.edge == 2) {
+            shared.exclusion = {
+                0, static_cast<float>(m_islandOutputHeight) - edgeDepth, static_cast<float>(m_islandOutputWidth),
+                edgeDepth
+            };
+          } else {
+            shared.exclusion = {
+                static_cast<float>(m_islandOutputWidth) - edgeDepth, 0, edgeDepth,
+                static_cast<float>(m_islandOutputHeight)
+            };
+          }
         } else {
-          for (auto& band : shared.contour.bands) if (band.name == m_sourceBarName) {
-            band.spans = contour.islands;
-            band.depth = static_cast<float>(m_islandBar.marginEdge) + contour.depth;
-            band.fill = colorForRole(ColorRole::Surface, opacity);
+          for (auto& band : shared.contour.bands) {
+            if (band.name == m_sourceBarName) {
+              band.spans = contour.islands;
+              band.depth = static_cast<float>(m_islandBar.marginEdge) + contour.depth;
+              band.fill = colorForRole(ColorRole::Surface, opacity);
+            }
           }
           shared.exclusion = {};
         }
@@ -2628,7 +2826,8 @@ void PanelManager::applyAttachedReveal(float progress) {
           shared.backdrop = m_panelSnapshot->backdrop();
           shared.backdrop.bounds = {m_islandSurfaceX, m_islandSurfaceY, w, h};
         }
-        shared.offsetX = m_islandSurfaceX; shared.offsetY = m_islandSurfaceY;
+        shared.offsetX = m_islandSurfaceX;
+        shared.offsetY = m_islandSurfaceY;
         shared.surfaceBackground = true;
         shared.hazeBounds = {
             m_islandSurfaceX + static_cast<float>(m_panelInsetX), m_islandSurfaceY + static_cast<float>(m_panelInsetY),
@@ -2653,9 +2852,13 @@ void PanelManager::applyAttachedReveal(float progress) {
       }
     }
   }
-  publishAttachedPanelGeometry(m_attachedRevealProgress);
-  const int bodyX = m_islandPresentation && m_islandFrame == nullptr ? static_cast<int>(std::lround(m_bgNode->x() + contentX)) : m_panelInsetX + static_cast<int>(std::lround(contentX));
-  const int bodyY = m_islandPresentation && m_islandFrame == nullptr ? static_cast<int>(std::lround(m_bgNode->y() + contentY)) : m_panelInsetY + static_cast<int>(std::lround(contentY));
+  publishAttachedPanelGeometry(m_attachedRevealProgress, chamferedReveal);
+  const int bodyX = m_islandPresentation && m_islandFrame == nullptr
+      ? static_cast<int>(std::lround(m_bgNode->x() + contentX))
+      : m_panelInsetX + static_cast<int>(std::lround(contentX));
+  const int bodyY = m_islandPresentation && m_islandFrame == nullptr
+      ? static_cast<int>(std::lround(m_bgNode->y() + contentY))
+      : m_panelInsetY + static_cast<int>(std::lround(contentY));
   const bool hasStandaloneIslandBody = m_islandPresentation && m_islandFrame == nullptr;
   const int bodyWidth =
       hasStandaloneIslandBody ? static_cast<int>(m_bgNode->width()) : static_cast<int>(m_panelVisualWidth);
@@ -2671,7 +2874,7 @@ void PanelManager::applyDetachedReveal(float progress) {
   m_detachedRevealProgress = std::clamp(progress, 0.0F, 1.0F);
   if (m_attachedToBar || m_sceneRoot == nullptr) {
     if (!m_attachedToBar && m_surface != nullptr) {
-      m_surface->clearBlurRegion();
+      m_layerSurface->setBlurRegion({});
     }
     return;
   }
@@ -2727,28 +2930,36 @@ void PanelManager::applyDetachedReveal(float progress) {
 }
 
 void PanelManager::capturePanelBackdrop() {
-  if (!m_config || !m_config->config().shell.panel.snapshotBlur || !m_renderContext || !m_output) return;
+  if (!m_config || !m_config->config().shell.panel.snapshotBlur || !m_renderContext || !m_output) {
+    return;
+  }
   m_snapshotOriginX = static_cast<float>(m_panelScreenRect.x - m_panelInsetX);
   m_snapshotOriginY = static_cast<float>(m_panelScreenRect.y - m_panelInsetY);
   const auto frame = m_barFrameProvider ? m_barFrameProvider(m_output, m_sourceBarName) : ScreenFrameStyle{};
   const auto region = panelSnapshotRegion(
       {m_panelScreenRect.x, m_panelScreenRect.y, m_panelScreenRect.width, m_panelScreenRect.height},
-      m_islandOutputWidth, m_islandOutputHeight, frame.contour);
+      m_islandOutputWidth, m_islandOutputHeight, frame.contour
+  );
   m_panelSnapshot = std::make_unique<PanelSnapshot>(m_platform->wayland(), *m_renderContext);
   m_panelSnapshot->capture(m_output, region, m_config->config().shell.panel.snapshotBlurStrength, [this] {
-    if (m_closing || !m_surface) return;
+    if (m_closing || !m_surface) {
+      return;
+    }
     syncPanelBackdrop();
     m_surface->requestRedraw();
   });
 }
 
 void PanelManager::syncPanelBackdrop() {
-  if (!m_bgNode) return;
+  if (!m_bgNode) {
+    return;
+  }
   auto backdrop = m_panelSnapshot ? m_panelSnapshot->backdrop() : ScreenFrameBackdrop{};
   // Ordinary attached and floating panels keep their existing per-corner shape;
   // joined islands are painted by their shared screen-frame contour instead.
-  if (m_islandFrame) backdrop = {};
-  else {
+  if (m_islandFrame) {
+    backdrop = {};
+  } else {
     backdrop.source[0] -= m_snapshotOriginX + m_bgNode->x();
     backdrop.source[1] -= m_snapshotOriginY + m_bgNode->y();
   }
@@ -2756,11 +2967,15 @@ void PanelManager::syncPanelBackdrop() {
 }
 
 void PanelManager::startAttachedOpenAnimation() {
-  if (m_panelSnapshot && m_panelSnapshot->pending()) return;
+  if (m_panelSnapshot && m_panelSnapshot->pending()) {
+    return;
+  }
   if (m_detachedOpenAnimationPending && !m_attachedToBar && m_sceneRoot && !m_closing) {
     m_detachedOpenAnimationPending = false;
-    m_animations.animate(0.0F, 1.0F, Style::animNormal, Easing::EaseOutCubic,
-        [this](float v) { applyDetachedReveal(v); }, {}, m_sceneRoot.get());
+    m_animations.animate(
+        0.0F, 1.0F, Style::animNormal, Easing::EaseOutCubic, [this](float v) { applyDetachedReveal(v); }, {},
+        m_sceneRoot.get()
+    );
   }
   if (!m_attachedOpenAnimationPending || !m_attachedToBar || m_attachedRevealClipNode == nullptr || m_closing) {
     return;
@@ -2772,7 +2987,7 @@ void PanelManager::startAttachedOpenAnimation() {
   }
 
   m_attachedOpenAnimationPending = false;
-  if (m_stagedIslandReveal) {
+  if (stagesIslandExpansion()) {
     m_animations.animate(
         m_attachedIslandExpansionProgress, 1.0F, Style::animNormal, Easing::EaseOutCubic,
         [this](float v) {
@@ -2793,19 +3008,23 @@ void PanelManager::startAttachedOpenAnimation() {
     return;
   }
   m_animations.animate(
-      m_attachedRevealProgress, 1.0F, Style::animNormal, Easing::EaseOutCubic,
+      m_attachedRevealProgress, 1.0F, Style::animNormal,
+      usesChamferedIslandReveal() ? attached_panel::islandDepthEasing : Easing::EaseOutCubic,
       [this](float v) { applyAttachedReveal(v); }, {}, m_attachedRevealClipNode
   );
 }
 
-void PanelManager::publishAttachedPanelGeometry(float revealProgress) {
+void PanelManager::publishAttachedPanelGeometry(
+    float revealProgress, const std::optional<attached_panel::IslandRevealBounds>& reveal
+) {
   if (!m_attachedToBar || !m_attachedPanelGeometryCallback || m_output == nullptr || !m_attachedPanelGeometry) {
     return;
   }
 
   const float progress = std::clamp(revealProgress, 0.0F, 1.0F);
-  const float islandProgress = m_stagedIslandReveal ? m_attachedIslandExpansionProgress : progress;
-  if (progress <= 0.001F && islandProgress <= 0.001F) {
+  const float islandProgress = stagesIslandExpansion() ? m_attachedIslandExpansionProgress : progress;
+  const float closedThreshold = usesChamferedIslandReveal() ? 0.0F : 0.001F;
+  if (progress <= closedThreshold && islandProgress <= closedThreshold) {
     m_attachedPanelGeometryCallback(m_output, m_sourceBarName, std::nullopt);
     return;
   }
@@ -2817,40 +3036,73 @@ void PanelManager::publishAttachedPanelGeometry(float revealProgress) {
     const bool vertical = m_attachedRevealDirection == AttachedRevealDirection::Left
         || m_attachedRevealDirection == AttachedRevealDirection::Right;
     geometry.islandExtent = (vertical ? geometry.height : geometry.width) - 2.0F * geometry.cornerRadius;
-    geometry.islandDepth = static_cast<float>(m_islandBar.thickness) + (vertical ? geometry.width : geometry.height) * progress;
-    geometry.islandSurface = {m_islandSurfaceX, m_islandSurfaceY, static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height())};
+    geometry.islandDepth =
+        static_cast<float>(m_islandBar.thickness) + (vertical ? geometry.width : geometry.height) * progress;
+    geometry.islandSurface = {
+        m_islandSurfaceX, m_islandSurfaceY, static_cast<float>(m_surface->width()),
+        static_cast<float>(m_surface->height())
+    };
     if (m_regularIslandAttachment) {
       const float panelBegin = vertical ? m_islandSurfaceY + static_cast<float>(m_panelInsetY)
                                         : m_islandSurfaceX + static_cast<float>(m_panelInsetX);
-      const float panelExtent = vertical ? static_cast<float>(m_panelVisualHeight) : static_cast<float>(m_panelVisualWidth);
+      const float panelExtent =
+          vertical ? static_cast<float>(m_panelVisualHeight) : static_cast<float>(m_panelVisualWidth);
       geometry.islandIndex = m_attachedIslandIndex;
       auto target = ScreenFrameSpan{panelBegin, panelBegin + panelExtent};
-      if (m_islandBar.screenWrap) target = joinedPanelFrameSpan(target,
-          static_cast<float>(vertical ? m_islandOutputHeight : m_islandOutputWidth),
-          static_cast<float>(m_islandBar.wrapJoinDistance), static_cast<float>(m_islandBar.thickness));
-      geometry.islandToolSpan = {
-          std::lerp(m_attachedCompactSpan.begin, target.begin, islandProgress),
-          std::lerp(m_attachedCompactSpan.end, target.end, islandProgress)};
+      if (m_islandBar.screenWrap) {
+        target = joinedPanelFrameSpan(
+            target, static_cast<float>(vertical ? m_islandOutputHeight : m_islandOutputWidth),
+            static_cast<float>(m_islandBar.wrapJoinDistance), static_cast<float>(m_islandBar.thickness)
+        );
+      }
+      if (reveal) {
+        geometry.islandToolSpan = {reveal->span.begin, reveal->span.end};
+        geometry.islandDepth = static_cast<float>(m_islandBar.thickness) + reveal->depth;
+      } else {
+        geometry.islandToolSpan = {
+            std::lerp(m_attachedCompactSpan.begin, target.begin, islandProgress),
+            std::lerp(m_attachedCompactSpan.end, target.end, islandProgress)
+        };
+      }
       // The expanded island and native tool share their sides. The frame
       // supplies the curved junction, rather than an extra stepped shoulder.
       geometry.islandSpan = {
           std::lerp(m_attachedCompactSpan.begin, std::min(m_attachedCompactSpan.begin, target.begin), islandProgress),
-          std::lerp(m_attachedCompactSpan.end, std::max(m_attachedCompactSpan.end, target.end), islandProgress)};
-      geometry.islandSurface = {m_islandSurfaceX + static_cast<float>(m_panelInsetX),
-          m_islandSurfaceY + static_cast<float>(m_panelInsetY),
-          static_cast<float>(m_panelVisualWidth), static_cast<float>(m_panelVisualHeight)};
+          std::lerp(m_attachedCompactSpan.end, std::max(m_attachedCompactSpan.end, target.end), islandProgress)
+      };
+      geometry.islandSurface = {
+          m_islandSurfaceX + static_cast<float>(m_panelInsetX), m_islandSurfaceY + static_cast<float>(m_panelInsetY),
+          static_cast<float>(m_panelVisualWidth), static_cast<float>(m_panelVisualHeight)
+      };
       geometry.backdrop = m_panelSnapshot ? m_panelSnapshot->backdrop() : ScreenFrameBackdrop{};
       if (geometry.backdrop.texture.valid()) {
         const float begin = geometry.islandToolSpan[0], end = geometry.islandToolSpan[1];
         const float depth = static_cast<float>(m_islandBar.marginEdge) + geometry.islandDepth;
-        const float shoulder = static_cast<float>(m_islandBar.radius) * 2;
-        const auto outer = static_cast<float>(m_islandBar.marginEdge);
-        if (!vertical) geometry.backdrop.bounds = {begin - shoulder,
-            m_attachedBarPosition == "bottom" ? static_cast<float>(m_islandOutputHeight) - depth : outer,
-            end - begin + shoulder * 2, depth - outer};
-        else geometry.backdrop.bounds = {
-            m_attachedBarPosition == "right" ? static_cast<float>(m_islandOutputWidth) - depth : outer,
-            begin - shoulder, depth - outer, end - begin + shoulder * 2};
+        float shoulder = static_cast<float>(m_islandBar.radius) * 2;
+        float outer = static_cast<float>(m_islandBar.marginEdge);
+        if (reveal) {
+          // The snapshot also reveals from the seam, so it cannot tint the
+          // closed shoulder independently of the incoming body.
+          const float thickness = static_cast<float>(m_islandBar.thickness);
+          const float fullDepth =
+              vertical ? static_cast<float>(m_panelVisualWidth) : static_cast<float>(m_panelVisualHeight);
+          const float overlap = std::min(thickness, fullDepth);
+          const float shoulderReveal = overlap > 0.0F ? std::min(1.0F, reveal->depth / overlap) : 1.0F;
+          shoulder *= shoulderReveal;
+          outer += thickness * (1.0F - shoulderReveal);
+        }
+        if (!vertical) {
+          geometry.backdrop.bounds = {
+              begin - shoulder,
+              m_attachedBarPosition == "bottom" ? static_cast<float>(m_islandOutputHeight) - depth : outer,
+              end - begin + shoulder * 2, depth - outer
+          };
+        } else {
+          geometry.backdrop.bounds = {
+              m_attachedBarPosition == "right" ? static_cast<float>(m_islandOutputWidth) - depth : outer,
+              begin - shoulder, depth - outer, end - begin + shoulder * 2
+          };
+        }
       }
     }
   }
@@ -2922,34 +3174,40 @@ void PanelManager::applyPanelCompositorBlur(
   // The blur region is compositor surface state, not a scene node. Callers pass the
   // same body and clip rectangles used by the reveal animation so protocol state
   // cannot get ahead of scene rendering.
-  if (m_surface == nullptr || m_activePanel == nullptr) {
+  if (m_layerSurface == nullptr || m_activePanel == nullptr) {
     return;
   }
 
   if (m_regularIslandAttachment && m_islandBar.screenWrap) {
-    m_surface->clearBlurRegion(); // the shared frame owns the single blurred backdrop
+    m_layerSurface->releaseBlurEffect(); // The shared frame owns the blurred backdrop.
     return;
   }
   if (m_islandPresentation && m_islandFrame != nullptr) {
-    if (m_platform->wayland().hasBackgroundEffectBlur()) {
+    if (m_platform->wayland().extension<BackgroundEffectGlobals>().hasBlur()) {
       std::vector<InputRect> region;
       const auto& style = m_islandFrame->style();
-      if (m_attachedRevealProgress > 0.001F)
+      if (m_attachedRevealProgress > 0.001F) {
         for (int y = 0; y < static_cast<int>(m_surface->height()); ++y) {
           int begin = -1;
           for (int x = 0; x <= static_cast<int>(m_surface->width()); ++x) {
             const float gx = static_cast<float>(x) + style.offsetX + 0.5F;
             const float gy = static_cast<float>(y) + style.offsetY + 0.5F;
             const auto& hole = style.exclusion;
-            const bool excluded = hole[2] > 0 && gx >= hole[0] && gx < hole[0] + hole[2]
-                && gy >= hole[1] && gy < hole[1] + hole[3];
-            const bool inside = x < static_cast<int>(m_surface->width()) && !excluded
-                && screenFrameDistance(style.contour, gx, gy) < 0;
-            if (inside && begin < 0) begin = x;
-            if (!inside && begin >= 0) { region.push_back({begin, y, x - begin, 1}); begin = -1; }
+            const bool excluded =
+                hole[2] > 0 && gx >= hole[0] && gx < hole[0] + hole[2] && gy >= hole[1] && gy < hole[1] + hole[3];
+            const bool inside =
+                x < static_cast<int>(m_surface->width()) && !excluded && screenFrameDistance(style.contour, gx, gy) < 0;
+            if (inside && begin < 0) {
+              begin = x;
+            }
+            if (!inside && begin >= 0) {
+              region.push_back({begin, y, x - begin, 1});
+              begin = -1;
+            }
           }
         }
-      m_surface->setBlurRegion(region);
+      }
+      m_layerSurface->setBlurRegion(region);
     }
     return;
   }
@@ -2968,21 +3226,23 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-input");
     }
-    m_surface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
   const float radius = Style::scaledRadiusXl(m_activePanel->contentScale());
-  const CornerShapes corners = m_attachedToBar && !m_islandPresentation ? attached_panel::cornerShapes(m_attachedBarPosition) : CornerShapes{};
-  const RectInsets logicalInset =
-      m_attachedToBar && !m_islandPresentation ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
+  const CornerShapes corners =
+      m_attachedToBar && !m_islandPresentation ? attached_panel::cornerShapes(m_attachedBarPosition) : CornerShapes{};
+  const RectInsets logicalInset = m_attachedToBar && !m_islandPresentation
+      ? attached_panel::logicalInset(m_attachedBarPosition, radius)
+      : RectInsets{};
   const Radii radii = Radii{radius, radius, radius, radius};
   auto strips = Surface::tessellateShape(bodyX, bodyY, bodyW, bodyH, corners, logicalInset, radii);
   if (strips.empty()) {
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-shape");
     }
-    m_surface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
@@ -3004,7 +3264,7 @@ void PanelManager::applyPanelCompositorBlur(
     if (blurTraceEnabled()) {
       kLog.debug("blur-trace panel-blur-clear reason=empty-clipped");
     }
-    m_surface->clearBlurRegion();
+    m_layerSurface->setBlurRegion({});
     return;
   }
 
@@ -3017,7 +3277,7 @@ void PanelManager::applyPanelCompositorBlur(
         bounds.width, bounds.height
     );
   }
-  m_surface->setBlurRegion(clipped);
+  m_layerSurface->setBlurRegion(clipped);
 }
 
 void PanelManager::applyAttachedDecorationStyle() {
@@ -3037,16 +3297,19 @@ void PanelManager::applyAttachedDecorationStyle() {
 
   if (m_panelShadowNode != nullptr && m_config != nullptr) {
     const auto& shadowConfig = m_config->config().shell.shadow;
-    const bool panelShadow =
-        !m_islandPresentation && m_config->config().shell.panel.shadow && shell::surface_shadow::enabled(true, shadowConfig);
+    const bool panelShadow = !m_islandPresentation
+        && m_config->config().shell.panel.shadow
+        && shell::surface_shadow::enabled(true, shadowConfig);
     m_panelShadowNode->setVisible(panelShadow);
     if (panelShadow) {
       const RoundedRectStyle shadowStyle = shell::surface_shadow::style(
           shadowConfig, m_attachedBackgroundOpacity,
           shell::surface_shadow::Shape{
               .corners = m_islandPresentation ? CornerShapes{} : attached_panel::cornerShapes(m_attachedBarPosition),
-              .logicalInset = m_islandPresentation ? RectInsets{} : attached_panel::logicalInset(m_attachedBarPosition, radius),
-              .radius = m_islandPresentation ? dynamic_island_style::panelRadii(m_attachedBarPosition, radius) : Radii{radius, radius, radius, radius},
+              .logicalInset =
+                  m_islandPresentation ? RectInsets{} : attached_panel::logicalInset(m_attachedBarPosition, radius),
+              .radius = m_islandPresentation ? dynamic_island_style::panelRadii(m_attachedBarPosition, radius)
+                                             : Radii{radius, radius, radius, radius},
           }
       );
       m_panelShadowNode->setStyle(shadowStyle);
@@ -3083,18 +3346,38 @@ void PanelManager::applyAttachedDecorationStyle() {
   }
 }
 
+float PanelManager::activeDetachedBackgroundOpacity() const noexcept {
+  if (m_activePanel != nullptr) {
+    if (const auto overrideVal = m_activePanel->detachedBackgroundOpacityOverride(); overrideVal.has_value()) {
+      return *overrideVal;
+    }
+  }
+  return shell::panel_surface::backgroundOpacity(m_config);
+}
+
 void PanelManager::onConfigReloaded() {
   if (m_panelSnapshot && m_config) {
     if (!m_config->config().shell.panel.snapshotBlur) {
       // Clear borrowed frame/Box references before releasing the GPU image.
-      if (m_attachedPanelGeometryCallback && m_output)
+      if (m_attachedPanelGeometryCallback && m_output) {
         m_attachedPanelGeometryCallback(m_output, m_sourceBarName, std::nullopt);
-      if (m_bgNode) static_cast<Box*>(m_bgNode)->setBackdrop({});
-      if (m_islandFrame) { auto style = m_islandFrame->style(); style.backdrop = {}; m_islandFrame->setStyle(style); }
+      }
+      if (m_bgNode) {
+        static_cast<Box*>(m_bgNode)->setBackdrop({});
+      }
+      if (m_islandFrame) {
+        auto style = m_islandFrame->style();
+        style.backdrop = {};
+        m_islandFrame->setStyle(style);
+      }
       m_panelSnapshot.reset();
-    } else m_panelSnapshot->setStrength(m_config->config().shell.panel.snapshotBlurStrength);
+    } else {
+      m_panelSnapshot->setStrength(m_config->config().shell.panel.snapshotBlurStrength);
+    }
     syncPanelBackdrop();
-    if (m_attachedToBar) applyAttachedReveal(m_attachedRevealProgress);
+    if (m_attachedToBar) {
+      applyAttachedReveal(m_attachedRevealProgress);
+    }
   }
 
   m_persistentHost.onConfigReloaded();
@@ -3114,9 +3397,9 @@ void PanelManager::onConfigReloaded() {
     applyAttachedReveal(m_attachedRevealProgress);
   } else {
     applyDetachedReveal(m_detachedRevealProgress);
+    m_detachedBackgroundOpacity = activeDetachedBackgroundOpacity();
   }
-  const float panelBackgroundOpacity =
-      m_attachedToBar ? m_attachedBackgroundOpacity : shell::panel_surface::backgroundOpacity(m_config);
+  const float panelBackgroundOpacity = m_attachedToBar ? m_attachedBackgroundOpacity : m_detachedBackgroundOpacity;
   m_activePanel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, panelBackgroundOpacity));
   if (!m_attachedToBar && m_bgNode != nullptr) {
     auto* bg = static_cast<Box*>(m_bgNode);
@@ -3131,8 +3414,9 @@ void PanelManager::onConfigReloaded() {
   }
   if (m_panelShadowNode != nullptr) {
     const auto& shadowConfig = m_config->config().shell.shadow;
-    const bool panelShadow =
-        !m_islandPresentation && m_config->config().shell.panel.shadow && shell::surface_shadow::enabled(true, shadowConfig);
+    const bool panelShadow = !m_islandPresentation
+        && m_config->config().shell.panel.shadow
+        && shell::surface_shadow::enabled(true, shadowConfig);
     m_panelShadowNode->setVisible(panelShadow);
     if (!m_attachedToBar && panelShadow) {
       const float shadowRadius = Style::scaledRadiusXl(m_activePanel->contentScale());
@@ -3146,6 +3430,7 @@ void PanelManager::onConfigReloaded() {
   }
   if (m_surface != nullptr) {
     m_surface->requestUpdate();
+    m_surface->requestRedraw();
   }
 
   // The remaining work is bar-config-driven and only applies to attached panels.
@@ -3160,6 +3445,16 @@ void PanelManager::onConfigReloaded() {
     return;
   }
   const auto& barConfig = *barConfigOpt;
+  if (m_attachedPanelStateCallback != nullptr) {
+    // The bar may have been recreated earlier in this same config reload.
+    m_attachedPanelStateCallback(m_output, m_sourceBarName, true);
+  }
+  const LayerShellLayer attachedLayer = attachedPanelLayerFromBarPolicy(barConfig.layer);
+  if (m_layerSurface != nullptr && attachedLayer != m_panelLayer) {
+    m_clickShield.setLayer(attachedLayer);
+    m_layerSurface->setLayer(attachedLayer);
+    m_panelLayer = attachedLayer;
+  }
   bool changed = false;
   if (m_islandPresentation && m_bgNode != nullptr) {
     static_cast<Box*>(m_bgNode)->setBorder(barConfig.border, barConfig.borderWidth);
@@ -3168,7 +3463,8 @@ void PanelManager::onConfigReloaded() {
   if (m_islandPresentation || m_activePanel->inheritsBarBackgroundOpacity()) {
     m_islandBar = barConfig;
     m_islandBarOpacity = barConfig.backgroundOpacity;
-    const float newOpacity = m_islandPresentation ? shell::panel_surface::backgroundOpacity(m_config) : barConfig.backgroundOpacity;
+    const float newOpacity =
+        m_islandPresentation ? shell::panel_surface::backgroundOpacity(m_config) : barConfig.backgroundOpacity;
     if (std::abs(newOpacity - m_attachedBackgroundOpacity) >= 0.001F) {
       m_attachedBackgroundOpacity = newOpacity;
       m_activePanel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, m_attachedBackgroundOpacity));
@@ -3204,7 +3500,7 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
       if (m_config != nullptr) {
         m_selectPopup->setShadowConfig(m_config->config().shell.shadow);
       }
-      m_selectPopup->setParent(m_layerSurface->layerSurface(), m_wlSurface, m_output);
+      m_selectPopup->setParent(LayerShell::popupAttach(m_layerSurface->layerSurface()), m_wlSurface, m_output);
       m_sceneRoot->setPopupContext(m_selectPopup.get());
     }
     m_sceneRoot->setSize(w, h);
@@ -3225,6 +3521,7 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
       m_attachedRevealContentNode = m_attachedRevealClipNode->addChild(std::move(revealContent));
       sceneParent = m_attachedRevealContentNode;
     } else {
+      m_detachedBackgroundOpacity = activeDetachedBackgroundOpacity();
       auto revealClip = ui::node({});
       revealClip->setClipChildren(true);
       m_detachedRevealClipNode = m_sceneRoot->addChild(std::move(revealClip));
@@ -3249,19 +3546,23 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
         const float radius = Style::scaledRadiusXl(m_activePanel->contentScale());
         bg->clearBorder();
         if (m_islandPresentation && m_barConfigProvider) {
-          if (const auto bar = m_barConfigProvider(m_output, m_sourceBarName))
+          if (const auto bar = m_barConfigProvider(m_output, m_sourceBarName)) {
             bg->setBorder(bar->border, bar->borderWidth);
+          }
         }
-        bg->setCornerShapes(m_islandPresentation ? CornerShapes{} : attached_panel::cornerShapes(m_attachedBarPosition));
-        bg->setLogicalInset(m_islandPresentation ? RectInsets{} : attached_panel::logicalInset(m_attachedBarPosition, radius));
+        bg->setCornerShapes(
+            m_islandPresentation ? CornerShapes{} : attached_panel::cornerShapes(m_attachedBarPosition)
+        );
+        bg->setLogicalInset(
+            m_islandPresentation ? RectInsets{} : attached_panel::logicalInset(m_attachedBarPosition, radius)
+        );
         bg->setRadii(Radii{radius, radius, radius, radius});
         // Fill (opacity-dependent) is applied via applyAttachedDecorationStyle() below.
       } else {
-        const float backgroundOpacity = shell::panel_surface::backgroundOpacity(m_config);
-        bg->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
+        bg->setFill(colorSpecFromRole(ColorRole::Surface, m_detachedBackgroundOpacity));
         if (panelBorders) {
           bg->setBorder(
-              shell::panel_surface::borderColor(m_config, backgroundOpacity),
+              shell::panel_surface::borderColor(m_config, m_detachedBackgroundOpacity),
               shell::panel_surface::borderWidth(m_config)
           );
         }
@@ -3278,8 +3579,7 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
     auto contentWrapper = ui::node({});
     m_contentNode = contentWrapper.get();
     m_activePanel->setAnimationManager(&m_animations);
-    const float panelBackgroundOpacity =
-        m_attachedToBar ? m_attachedBackgroundOpacity : shell::panel_surface::backgroundOpacity(m_config);
+    const float panelBackgroundOpacity = m_attachedToBar ? m_attachedBackgroundOpacity : m_detachedBackgroundOpacity;
     m_activePanel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, panelBackgroundOpacity));
     m_activePanel->create();
     m_activePanel->onOpen(m_pendingOpenContext);
@@ -3390,20 +3690,31 @@ void PanelManager::placePanelChrome() {
   const auto panelY = static_cast<float>(m_panelInsetY);
   const float panelW = m_panelVisualWidth > 0 ? static_cast<float>(m_panelVisualWidth) : w;
   const float panelH = m_panelVisualHeight > 0 ? static_cast<float>(m_panelVisualHeight) : h;
-  const float attachedRadius = m_attachedToBar && !m_islandPresentation ? Style::scaledRadiusXl(m_activePanel->contentScale()) : 0.0F;
+  const float attachedRadius =
+      m_attachedToBar && !m_islandPresentation ? Style::scaledRadiusXl(m_activePanel->contentScale()) : 0.0F;
   const bool barIsVertical = m_attachedToBar && (m_attachedBarPosition == "left" || m_attachedBarPosition == "right");
   // The bg extends past the body along the bar cross axis for concave-corner notches.
   const float cross = m_islandPresentation
-      ? std::lerp(m_islandCompactExtent, barIsVertical ? panelH : panelW, m_attachedRevealProgress) : 0;
-  const float bgX = m_islandPresentation && !barIsVertical ? panelX + (panelW - cross) / 2 : barIsVertical ? panelX : panelX - attachedRadius;
-  const float bgY = m_islandPresentation && barIsVertical ? panelY + (panelH - cross) / 2 : barIsVertical ? panelY - attachedRadius : panelY;
-  const float bgW = m_islandPresentation && !barIsVertical ? cross : barIsVertical ? panelW : panelW + attachedRadius * 2.0F;
-  const float bgH = m_islandPresentation && barIsVertical ? cross : barIsVertical ? panelH + attachedRadius * 2.0F : panelH;
+      ? std::lerp(m_islandCompactExtent, barIsVertical ? panelH : panelW, m_attachedRevealProgress)
+      : 0;
+  const float bgX = m_islandPresentation && !barIsVertical ? panelX + (panelW - cross) / 2
+      : barIsVertical                                      ? panelX
+                                                           : panelX - attachedRadius;
+  const float bgY = m_islandPresentation && barIsVertical ? panelY + (panelH - cross) / 2
+      : barIsVertical                                     ? panelY - attachedRadius
+                                                          : panelY;
+  const float bgW = m_islandPresentation && !barIsVertical ? cross
+      : barIsVertical                                      ? panelW
+                                                           : panelW + attachedRadius * 2.0F;
+  const float bgH = m_islandPresentation && barIsVertical ? cross
+      : barIsVertical                                     ? panelH + attachedRadius * 2.0F
+                                                          : panelH;
 
   if (m_panelShadowNode != nullptr && m_config != nullptr) {
     const auto& shadowConfig = m_config->config().shell.shadow;
-    const bool panelShadow =
-        !m_islandPresentation && m_config->config().shell.panel.shadow && shell::surface_shadow::enabled(true, shadowConfig);
+    const bool panelShadow = !m_islandPresentation
+        && m_config->config().shell.panel.shadow
+        && shell::surface_shadow::enabled(true, shadowConfig);
     m_panelShadowNode->setVisible(panelShadow);
     const auto shadowOff = shadowDirectionOffset(shadowConfig.direction);
     const auto shadowOffsetX = static_cast<float>(shadowOff.x);
@@ -3412,10 +3723,9 @@ void PanelManager::placePanelChrome() {
     m_panelShadowNode->setSize(bgW, bgH);
     if (!m_attachedToBar && panelShadow) {
       const float shadowRadius = Style::scaledRadiusXl(m_activePanel->contentScale());
-      const float panelBackgroundOpacity = shell::panel_surface::backgroundOpacity(m_config);
       m_panelShadowNode->setStyle(
           shell::surface_shadow::style(
-              shadowConfig, panelBackgroundOpacity,
+              shadowConfig, m_detachedBackgroundOpacity,
               shell::surface_shadow::Shape{.radius = Radii{shadowRadius, shadowRadius, shadowRadius, shadowRadius}}
           )
       );
@@ -3426,10 +3736,15 @@ void PanelManager::placePanelChrome() {
     RectInsets extension;
     if (m_islandPresentation) {
       const auto neck = static_cast<float>(m_islandBar.thickness);
-      if (m_attachedBarPosition == "top") extension.top = neck;
-      else if (m_attachedBarPosition == "bottom") extension.bottom = neck;
-      else if (m_attachedBarPosition == "left") extension.left = neck;
-      else extension.right = neck;
+      if (m_attachedBarPosition == "top") {
+        extension.top = neck;
+      } else if (m_attachedBarPosition == "bottom") {
+        extension.bottom = neck;
+      } else if (m_attachedBarPosition == "left") {
+        extension.left = neck;
+      } else {
+        extension.right = neck;
+      }
       m_bgNode->setVisible(m_islandFrame == nullptr && m_attachedRevealProgress > 0.001F);
     }
     m_bgNode->setPosition(bgX - extension.left, bgY - extension.top);
@@ -3502,7 +3817,7 @@ void PanelManager::layoutActivePanel(Renderer& renderer) {
     }
     if (firstMeasure || m_panelVisualHeight == target) {
       // The open reveal already animates the first appearance.
-      (void)setCardHeight(target);
+      setCardHeight(target);
     } else {
       m_contentFit.animation = m_animations.animate(
           static_cast<float>(m_panelVisualHeight), static_cast<float>(target), Style::animNormal, Easing::EaseOutCubic,
@@ -3638,7 +3953,7 @@ void PanelManager::registerIpc(IpcService& ipc) {
 
     panelId = std::string(args.substr(0, sep));
     // Preserve the context verbatim (only strip the separator's leading
-    // whitespace) — trailing whitespace can be significant, e.g. a command.
+    // whitespace); trailing whitespace can be significant, e.g. a command.
     context = std::string(StringUtils::trimLeftView(args.substr(sep + 1)));
     return std::nullopt;
   };
@@ -3656,8 +3971,7 @@ void PanelManager::registerIpc(IpcService& ipc) {
   };
 
   ipc.bind(
-      nythera::cli::msg::panelToggle,
-      [this, parseOpenArgs, unknownPanelError](const std::string& args) -> std::string {
+      nythera::cli::msg::panelToggle, [this, parseOpenArgs, unknownPanelError](const std::string& args) -> std::string {
         std::string panelId;
         std::string context;
         if (auto error = parseOpenArgs(args, "panel-toggle", panelId, context)) {

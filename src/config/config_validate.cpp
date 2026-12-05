@@ -1,5 +1,6 @@
 #include "config/config_validate.h"
 
+#include "config/application_paths.h"
 #include "config/config_merge.h"
 #include "config/config_migrations.h"
 #include "config/config_service.h"
@@ -56,7 +57,7 @@ namespace nythera::config {
       if (!sharedThemePath.empty()) {
         baseFiles.emplace_back(sharedThemePath);
       }
-      auto mergeResult = mergeConfigWithIncludes(configDir, baseFiles);
+      auto mergeResult = mergeConfigWithIncludes(configDir, baseFiles, FileUtils::kShellSystemConfigSubdir);
       toml::table merged = std::move(mergeResult.merged);
       loadedFilesOut = std::move(mergeResult.loadedFiles);
       originsOut = std::move(mergeResult.origins);
@@ -556,7 +557,7 @@ namespace nythera::config {
       check(section, prefix, kSection);
       if (const toml::node* order = section.get("widget_order"); order != nullptr) {
         if (const auto* arr = order->as_array()) {
-          (void)schema::readStringArray(*arr, schema::joinPath(prefix, "widget_order"), diag);
+          schema::readStringArray(*arr, schema::joinPath(prefix, "widget_order"), diag);
         } else {
           schema::warnWrongType(diag, schema::joinPath(prefix, "widget_order"), *order, "an array of strings");
         }
@@ -773,7 +774,7 @@ namespace nythera::config {
       for (const auto& [name, node] : *bars) {
         if (name.str() == std::string_view("order")) {
           if (const auto* arr = node.as_array()) {
-            (void)schema::readStringArray(*arr, "bar.order", diag);
+            schema::readStringArray(*arr, "bar.order", diag);
           } else {
             schema::warnWrongType(diag, "bar.order", node, "an array of strings");
           }

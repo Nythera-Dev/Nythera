@@ -90,6 +90,10 @@ Nythera Shell also validates `~/.config/nythera/files/` (including its includes 
 
 The invalid-configuration message stays on screen for 5 seconds and *Config reloaded* for 1 second. Files saving its own preferences is not announced as a reload.
 
+### System defaults
+
+Your distribution can ship defaults in `noctalia/` under each directory in `$XDG_CONFIG_DIRS`, which, by default, is `/etc/xdg/noctalia/`. These files use the same format as your own config, honor `[include]` the same way, and load before it. Anything you set in `~/.config/noctalia/` or through the GUI takes priority. When `$XDG_CONFIG_DIRS` lists several directories, the first one takes precedence over the ones after it. `autoload = false` in your own config only limits which of your own files load. It does not skip system-level defaults.
+
 ## Including extra files
 
 Automatic loading only sees `*.toml` files sitting directly in `shell/`. To pull in files from subdirectories, load a specific file, or control load order without renaming files, add an `[include]` table:
@@ -141,7 +145,9 @@ files = ["profiles/work.toml"]
 
 1. Built-in defaults
 2. `theme.toml` (the shared `[theme]` base)
-3. The `*.toml` files in `shell/` - for each file, anything it pulls in via `[include]` first, then the file's own settings on top
+3. System-level defaults in `$XDG_CONFIG_DIRS/nythera/`
+4. The `*.toml` files in `shell/` - for each file, anything it pulls in via `[include]` first, then the file's own settings on top
+5. GUI-managed overrides in the resolved state directory (`~/.local/state/nythera/shell/`)
 
 Later layers win. Because Settings writes into the same files, there is no extra layer that can override what you wrote.
 
@@ -214,7 +220,7 @@ Export the merged user config from the command line:
 nythera config export > nythera-config.toml
 ```
 
-Export the full effective config, including built-in defaults:
+Export the full effective config, including built-in and system defaults:
 
 ```sh
 nythera config export full > nythera-full-config.toml
@@ -246,8 +252,8 @@ nythera config export full | yq -p toml -o json '.' | jq -r '.theme.mode'
 
 The Settings actions menu includes **Export Config...**. It opens a chooser with two export modes:
 
-- **Merged User Config** is recommended for dotfiles. It merges your active configuration files, including `theme.toml`, into one TOML file, while leaving built-in defaults implicit.
-- **Full Effective Config** exports the active config snapshot, including built-in defaults. Use it for inspection or sharing an exact state, but avoid treating it as your long-term curated config because it pins defaults that could otherwise evolve.
+- **Merged User Config** is recommended for dotfiles. It merges your active configuration files, including `theme.toml` and GUI-managed overrides, into one TOML file, while leaving built-in and system defaults implicit.
+- **Full Effective Config** exports the active config snapshot, including built-in and system defaults. Use it for inspection or sharing an exact state, but avoid treating it as your long-term curated config because it pins defaults that could otherwise evolve.
 
 The chooser also has a **Credentials** choice with the same `keep`, `omit`, and `blank` behavior as `--credentials` above, and warns that **both export modes may contain sensitive data** that Nythera cannot recognize, such as a token typed into a command. Treat exported files as private. Review their contents and remove sensitive data before sharing them or adding them to a public dotfiles repository.
 

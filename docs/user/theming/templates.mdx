@@ -22,6 +22,14 @@ This document describes the supported template syntax and data model.
 
 It is not responsible for image loading or palette extraction.
 
+## Writing output files
+
+Template outputs are written to a temporary file next to the destination, synced, and atomically replaced. Existing file permissions and symbolic links are preserved. Rendering or storage errors are reported as failures; a failed atomic write leaves the previous output intact.
+
+Some existing writable files cannot be replaced: their directory may deny creating or replacing files, or the destination may be a file mount point. In these cases only, template rendering writes the existing regular file in place and checks writing, syncing, and closing for errors. This preserves compatibility with protected policy directories and file mounts across Linux distributions. In-place writes cannot protect the previous contents from a crash or failed write. Files must already exist and be writable; this does not make read-only files or Nix store targets writable.
+
+Configuration, state, and community template cache files always require atomic replacement. Storage errors such as a full disk do not trigger an in-place retry.
+
 ## Syntax
 
 ### Expressions
@@ -532,7 +540,7 @@ post_hook   = "my-app --reload-theme"
 hook_async  = false
 ```
 
-`requires_path` is optional. When set, the entry is skipped unless that path already exists on disk. Use it for explicit install checks (for example a Flatpak data directory).
+`requires_path` is optional. When set, the entry is skipped unless that path already exists on disk. It is resolved like `output_path` (relative to the config file directory, with the same `~` and `$XDG_*` expansion). Use it for explicit install checks (for example a Flatpak data directory).
 
 When several entries share the same `input_path` but write to different client config roots (for example Discord forks or VS Code vs VSCodium), the engine infers each output's client root and skips outputs whose root is missing. Single-app templates (one entry per input) still create missing directories as before.
 
@@ -568,6 +576,8 @@ By default `post_hook` commands from different entries run in the background: th
 
 A theme change always waits for the hooks it started before reporting the theme as applied, and hooks left over from a superseded theme change are dropped or awaited before the next one is applied.
 
+When the wallpaper changes, templates are applied after the wallpaper transition finishes, so app and compositor reloads triggered by hooks do not interrupt the animation.
+
 When Nythera exits, hooks that are still running get 5 seconds to finish. After that their process group is terminated, so a hook that never exits cannot keep Nythera from quitting. `output_path_dynamic` commands follow the same rule. A hook that rewrites a file should write a temporary file and move it into place, so an interrupted run leaves the previous file intact.
 
 `post_action` selects a Nythera-owned native operation that runs after all outputs are written successfully. The canonical `kde-color-scheme` action requires exactly one output, merges that generated KDE color scheme into `$XDG_CONFIG_HOME/kdeglobals`, and notifies running KDE applications over the session bus. Unknown action names fail the template entry.
@@ -582,7 +592,7 @@ Additional variables available inside hooks and templates:
 
 ## Terminal Tokens
 
-Every resolved theme exposes flattened terminal tokens. Built-in and community palettes provide curated terminal colors, while wallpaper-derived themes synthesize terminal colors from the generated palette. Generated ANSI red, green, yellow, blue, magenta, and cyan keep their standard hues, nudged slightly toward the palette's primary color, so they stay distinct from each other; bright colors are lighter than normal ones in dark mode and darker in light mode. ANSI black sits near the background and white near the foreground in both modes, as in base16 schemes.
+Every resolved theme exposes flattened terminal tokens. Built-in and community palettes provide curated terminal colors, while wallpaper-derived themes synthesize terminal colors from the generated palette in the style set by [`terminal_colors`](/noctalia/theming/#terminal_colors). ANSI black sits near the background and white near the foreground in both modes, as in base16 schemes.
 
 - `terminal_foreground`
 - `terminal_background`

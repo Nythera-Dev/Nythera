@@ -1,32 +1,14 @@
 #include "system/cpu_freq.h"
+#include "test_isolation.h"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
-#include <print>
 #include <string>
 #include <system_error>
 
 namespace {
-
-  bool expect(bool condition, const char* message) {
-    if (!condition)
-      std::println(stderr, "FAIL: {}", message);
-    return condition;
-  }
-
-  bool expectNear(const std::optional<double>& value, double expected, const char* message) {
-    if (!value.has_value()) {
-      std::println(stderr, "FAIL: {} (no value)", message);
-      return false;
-    }
-    if (std::abs(*value - expected) > 0.5) {
-      std::println(stderr, "FAIL: {} (got {}, want {})", message, *value, expected);
-      return false;
-    }
-    return true;
-  }
 
   void writeStat(const std::filesystem::path& path, const std::string& value) {
     std::filesystem::create_directories(path.parent_path());
@@ -37,41 +19,52 @@ namespace {
 } // namespace
 
 int main() {
-  char dirTemplate[] = "/tmp/nythera_cpu_freq_test_XXXXXX";
-  char* dir = mkdtemp(dirTemplate);
-  if (dir == nullptr)
-    return EXIT_FAILURE;
-  const std::filesystem::path root{dir};
-  bool ok = true;
+  return nythera::test::runTest([] {
+    const nythera::test::ScopedTestEnv env({.prefix = "nythera-cpu-freq"});
+    const auto& root = env.work();
 
-  writeStat(root / "cpu0/cpufreq/scaling_cur_freq", "1800000");
-  writeStat(root / "cpu1/cpufreq/scaling_cur_freq", "2400000");
-  ok = expectNear(nythera::system::cpu_freq::readFreqs(root).curMhz.value_or(0.0), 2100.0, "average across cores")
-      && ok;
+    writeStat(root / "cpu0/cpufreq/scaling_cur_freq", "1800000");
+    writeStat(root / "cpu1/cpufreq/scaling_cur_freq", "2400000");
+    TEST_NEAR(nythera::system::cpu_freq::Reader(root).read().curMhz, 2100.0, 0.5); // average across cores
 
-  writeStat(root / "cpu0/cpufreq/scaling_cur_freq", "0");
-  ok = expectNear(nythera::system::cpu_freq::readFreqs(root).curMhz.value_or(0.0), 2400.0, "zero entries skipped")
-      && ok;
+    writeStat(root / "cpu0/cpufreq/scaling_cur_freq", "0");
+    TEST_NEAR(nythera::system::cpu_freq::Reader(root).read().curMhz, 2400.0, 0.5); // zero entries skipped
 
-  const std::filesystem::path emptyRoot = root / "empty";
-  std::filesystem::create_directory(emptyRoot);
-  ok = expect(!nythera::system::cpu_freq::readFreqs(emptyRoot).curMhz.has_value(), "empty root yields nullopt") && ok;
+    const std::filesystem::path emptyRoot = root / "empty";
+    std::filesystem::create_directory(emptyRoot);
+    TEST_CHECK(!nythera::system::cpu_freq::Reader(emptyRoot).read().curMhz.has_value());
 
-  writeStat(root / "cpufreq/", ""); // stray non-cpuN dir at root must be ignored
-  std::filesystem::create_directory(root / "offline");
-  ok = expectNear(nythera::system::cpu_freq::readFreqs(root).curMhz.value_or(0.0), 2400.0, "stray dirs ignored") && ok;
+    writeStat(root / "cpufreq/", ""); // stray non-cpuN dir at root must be ignored
+    std::filesystem::create_directory(root / "offline");
+    TEST_NEAR(nythera::system::cpu_freq::Reader(root).read().curMhz, 2400.0, 0.5); // stray dirs ignored
 
-  writeStat(root / "cpu0/cpufreq/scaling_max_freq", "4800000");
-  ok = expectNear(nythera::system::cpu_freq::readFreqs(root).maxMhz, 4800.0, "max freq from scaling_max_freq") && ok;
+    writeStat(root / "cpu0/cpufreq/scaling_max_freq", "4800000");
+    TEST_NEAR(nythera::system::cpu_freq::Reader(root).read().maxMhz, 4800.0, 0.5);
 
-  ok = expect(!nythera::system::cpu_freq::readFreqs(emptyRoot).maxMhz.has_value(), "no max freq yields nullopt") && ok;
+    TEST_CHECK(!nythera::system::cpu_freq::Reader(emptyRoot).read().maxMhz.has_value());
 
-  std::filesystem::remove_all(root / "cpu0/cpufreq");
-  std::filesystem::remove_all(root / "cpu1/cpufreq");
-  const auto unavailable = nythera::system::cpu_freq::readFreqs(root);
-  ok = expect(!unavailable.curMhz.has_value(), "removed cpufreq data clears current frequency") && ok;
-  ok = expect(!unavailable.maxMhz.has_value(), "removed cpufreq data clears maximum frequency") && ok;
+    {
+      // A reader keeps its files open: rewritten values are seen without a rescan, and new cores show up
+      // after the periodic rescan.
+      nythera::system::cpu_freq::Reader reader(root);
+      TEST_NEAR(reader.read().curMhz, 2400.0, 0.5);
+      writeStat(root / "cpu1/cpufreq/scaling_cur_freq", "3000000");
+      TEST_NEAR(reader.read().curMhz, 3000.0, 0.5);
+      writeStat(root / "cpu2/cpufreq/scaling_cur_freq", "1000000");
+      bool sawNewCore = false;
+      for (int i = 0; i < 100 && !sawNewCore; ++i) {
+        const auto freqs = reader.read();
+        sawNewCore = freqs.curMhz.has_value() && *freqs.curMhz < 2500.0;
+      }
+      TEST_CHECK(sawNewCore);
+      std::filesystem::remove_all(root / "cpu2");
+      writeStat(root / "cpu1/cpufreq/scaling_cur_freq", "2400000");
+    }
 
-  std::filesystem::remove_all(root);
-  return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+    std::filesystem::remove_all(root / "cpu0/cpufreq");
+    std::filesystem::remove_all(root / "cpu1/cpufreq");
+    const auto unavailable = nythera::system::cpu_freq::Reader(root).read();
+    TEST_CHECK(!unavailable.curMhz.has_value());
+    TEST_CHECK(!unavailable.maxMhz.has_value());
+  });
 }

@@ -9,6 +9,7 @@
 #include "shell/panel/panel_manager.h"
 #include "theme/builtin_palettes.h"
 #include "ui/builders.h"
+#include "ui/controls/image.h"
 #include "ui/dialogs/file_dialog.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -248,7 +249,8 @@ void SetupWizardPanel::create() {
               .minHeight = Style::controlHeight * scale,
               .paddingV = Style::spaceSm * scale,
               .paddingH = Style::spaceMd * scale,
-              .radius = Style::scaledRadiusMd(scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
               .onClick = [this] {
                 FileDialogOptions options;
                 options.mode = FileDialogMode::Open;
@@ -420,7 +422,8 @@ void SetupWizardPanel::create() {
             .minHeight = Style::controlHeight * scale,
             .paddingV = Style::spaceSm * scale,
             .paddingH = Style::spaceLg * scale,
-            .radius = Style::scaledRadiusMd(scale),
+            .styleRadius = Style::radiusMd,
+            .styleRadiusScale = scale,
             .onClick = [this] { commit(); },
         })
     );
@@ -431,9 +434,10 @@ void SetupWizardPanel::create() {
 }
 
 void SetupWizardPanel::doLayout(Renderer& renderer, float width, float height) {
-  if (m_logo != nullptr && !m_logo->hasImage()) {
+  if (m_logo != nullptr && m_logo->loadState() == ImageLoadState::Empty) {
     m_logo->setSourceFile(
-        renderer, paths::sharedAssetPath("nythera-logo.svg").string(), 48 * static_cast<int>(contentScale())
+        renderer, paths::sharedAssetPath("nythera-logo.svg").string(),
+        {.targetSize = 48 * static_cast<int>(contentScale())}
     );
   }
   if (m_root != nullptr) {
@@ -490,7 +494,7 @@ void SetupWizardPanel::commit() {
   // Theme/palette overrides are written live by the select callbacks only when
   // the user actually changes them, so commit must not force any defaults here.
   if (m_config != nullptr) {
-    (void)m_config->markSetupWizardCompleted();
+    m_config->markSetupWizardCompleted();
   }
   kLog.info("setup complete");
   PanelManager::instance().close();
@@ -498,6 +502,6 @@ void SetupWizardPanel::commit() {
 
 void SetupWizardPanel::onClose() {
   if (m_config != nullptr) {
-    (void)m_config->markSetupWizardCompleted();
+    m_config->markSetupWizardCompleted();
   }
 }

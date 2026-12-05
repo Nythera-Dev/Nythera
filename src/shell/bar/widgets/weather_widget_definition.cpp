@@ -1,8 +1,19 @@
 #include "shell/bar/widgets/weather_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 const nythera::bar::WidgetDefinition<WeatherWidget::Options>& weatherWidgetDefinition() {
   using nythera::bar::field;
+  using nythera::bar::glyphPositionField;
+  using nythera::bar::peekDelayField;
+  using nythera::bar::peekField;
   using Options = WeatherWidget::Options;
+
+  settings::WidgetSettingVisibility textShown;
+  textShown.any = {
+      {.key = "show_condition", .values = {"true"}},
+      {.key = "show_temperature", .values = {"true"}},
+  };
 
   static const nythera::bar::WidgetDefinition<Options> definition{
       .type = "weather",
@@ -19,6 +30,9 @@ const nythera::bar::WidgetDefinition<WeatherWidget::Options>& weatherWidgetDefin
           field<&Options::showTemperature>({
               .key = "show_temperature",
           }),
+          glyphPositionField<Options>(textShown),
+          peekField<Options>(textShown),
+          peekDelayField<Options>(textShown),
       },
   };
   return definition;

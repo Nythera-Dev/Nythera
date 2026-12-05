@@ -3,6 +3,7 @@
 #include "cli/help.h"
 #include "cli/parse.h"
 #include "cli/schema_config.h"
+#include "config/config_merge.h"
 #include "config/config_service.h"
 #include "config/config_validate.h"
 #include "config/legacy_profile_migration.h"
@@ -27,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace nythera::config {
@@ -82,10 +84,12 @@ namespace nythera::config {
           cli::kConfigSettingsCountCmd, "nythera config settings-count",
           std::span<char* const>{argv + 3, static_cast<std::size_t>(argc - 3)}
       );
-      if (!parsed)
+      if (!parsed) {
         return 1;
-      if (parsed->helpRequested)
+      }
+      if (parsed->helpRequested) {
         return 0;
+      }
 
       setLogLevel(LogLevel::Warn);
       ConfigService configService{
@@ -216,6 +220,36 @@ namespace nythera::config {
       const std::filesystem::path configDir = configHome / "nythera";
       const std::filesystem::path stateDir = stateHome / "nythera";
 
+      // Validate the whole report before --force deletes anything.
+      std::vector<std::pair<std::filesystem::path, std::string>> configFiles;
+      if (options.flattened) {
+        const auto merged = report["merged_config"]["content"].value<std::string>();
+        if (!merged.has_value()) {
+          std::println(stderr, "error: report has no [merged_config].content");
+          return 1;
+        }
+        configFiles.emplace_back(configDir / "config.toml", *merged);
+      } else if (const auto* sources = report["config_sources"].as_array(); sources != nullptr) {
+        std::size_t fallbackIndex = 0;
+        for (const auto& sourceNode : *sources) {
+          const auto* source = sourceNode.as_table();
+          if (source == nullptr) {
+            continue;
+          }
+          const auto content = (*source)["content"].value<std::string>();
+          if (!content.has_value()) {
+            continue;
+          }
+
+          const auto relative = safeRelativePath(*source, "config_" + std::to_string(fallbackIndex++) + ".toml");
+          if (!relative.has_value()) {
+            std::println(stderr, "error: report contains an unsafe config source path");
+            return 1;
+          }
+          configFiles.emplace_back(configDir / *relative, *content);
+        }
+      }
+
       if (options.force) {
         std::error_code ec;
         std::filesystem::remove_all(configHome, ec);
@@ -230,16 +264,14 @@ namespace nythera::config {
         }
       }
 
-      if (options.flattened) {
-        const auto merged = report["merged_config"]["content"].value<std::string>();
-        if (!merged.has_value()) {
-          std::println(stderr, "error: report has no [merged_config].content");
-          return 1;
-        }
-        if (auto written = writeTextFile(configDir / "config.toml", *merged); !written) {
+      for (const auto& [path, content] : configFiles) {
+        if (auto written = writeTextFile(path, content); !written) {
           std::println(stderr, "error: {}", written.error());
           return 1;
         }
+      }
+
+      if (options.flattened) {
         std::error_code ec;
         std::filesystem::create_directories(stateDir, ec);
         if (ec) {
@@ -247,31 +279,6 @@ namespace nythera::config {
           return 1;
         }
       } else {
-        const auto* sources = report["config_sources"].as_array();
-        if (sources != nullptr) {
-          std::size_t fallbackIndex = 0;
-          for (const auto& sourceNode : *sources) {
-            const auto* source = sourceNode.as_table();
-            if (source == nullptr) {
-              continue;
-            }
-            const auto content = (*source)["content"].value<std::string>();
-            if (!content.has_value()) {
-              continue;
-            }
-
-            const auto relative = safeRelativePath(*source, "config_" + std::to_string(fallbackIndex++) + ".toml");
-            if (!relative.has_value()) {
-              std::println(stderr, "error: report contains an unsafe config source path");
-              return 1;
-            }
-            if (auto written = writeTextFile(configDir / *relative, *content); !written) {
-              std::println(stderr, "error: {}", written.error());
-              return 1;
-            }
-          }
-        }
-
         const auto* state = report["state_settings"].as_table();
         bool stateExists = state != nullptr;
         if (state != nullptr) {
@@ -335,10 +342,12 @@ namespace nythera::config {
           cli::kConfigValidateCmd, "nythera config validate",
           std::span<char* const>{argv + 3, static_cast<std::size_t>(argc - 3)}
       );
-      if (!parsed)
+      if (!parsed) {
         return 1;
-      if (parsed->helpRequested)
+      }
+      if (parsed->helpRequested) {
         return 0;
+      }
       const std::string pathArg =
           parsed->positionals.empty() ? std::string{} : std::string(parsed->positionals.front());
 
@@ -359,7 +368,7 @@ namespace nythera::config {
           return 1;
         }
         if (std::filesystem::is_directory(status)) {
-          diagnostics = validateConfigSources(pathArg, {});
+          diagnostics = validateConfigSources(pathArg, {}, {});
         } else if (std::filesystem::is_regular_file(status)) {
           diagnostics = validateConfigFile(pathArg);
         } else {
@@ -407,10 +416,12 @@ namespace nythera::config {
           cli::kConfigExportCmd, "nythera config export",
           std::span<char* const>{argv + 3, static_cast<std::size_t>(argc - 3)}
       );
-      if (!parsed)
+      if (!parsed) {
         return 1;
-      if (parsed->helpRequested)
+      }
+      if (parsed->helpRequested) {
         return 0;
+      }
       const std::string_view mode =
           parsed->positionals.empty() ? std::string_view{"merged"} : parsed->positionals.front();
       const auto credentials =
@@ -459,13 +470,16 @@ namespace nythera::config {
           cli::kConfigMigrateLegacyCmd, "nythera config migrate-legacy",
           std::span<char* const>{argv + 3, static_cast<std::size_t>(argc - 3)}
       );
-      if (!parsed)
+      if (!parsed) {
         return 1;
-      if (parsed->helpRequested)
+      }
+      if (parsed->helpRequested) {
         return 0;
+      }
       const auto base = [](const char* env, const char* fallback) {
-        if (const char* value = std::getenv(env); value && *value)
+        if (const char* value = std::getenv(env); value && *value) {
           return std::filesystem::path(value);
+        }
         const char* home = std::getenv("HOME");
         return home && *home ? std::filesystem::path(home) / fallback : std::filesystem::path{};
       };
@@ -513,33 +527,41 @@ namespace nythera::config {
         };
         std::error_code ec;
         for (std::filesystem::recursive_directory_iterator it(trees[0].source, ec), end; !ec && it != end;
-             it.increment(ec))
-          if (it->is_regular_file() && it->path().extension() == ".toml")
+             it.increment(ec)) {
+          if (it->is_regular_file() && it->path().extension() == ".toml") {
             collectAccounts(it->path());
+          }
+        }
         collectAccounts(trees[1].source / "settings.toml");
         if (!security::migrateLegacySecrets(ids, [](const std::string& message) {
               std::println(stderr, "{}", message);
-            }))
+            })) {
           return 1;
+        }
       }
       std::println("Copied {}; preserved {}; failed {}", result.copied, result.preserved, result.failed);
       return result.failed == 0 ? 0 : 1;
     }
-    if (std::strcmp(argv[2], "validate") == 0)
+    if (std::strcmp(argv[2], "validate") == 0) {
       return runValidate(argc, argv);
-    if (std::strcmp(argv[2], "export") == 0)
+    }
+    if (std::strcmp(argv[2], "export") == 0) {
       return runExport(argc, argv);
-    if (std::strcmp(argv[2], "settings-count") == 0)
+    }
+    if (std::strcmp(argv[2], "settings-count") == 0) {
       return runSettingsCount(argc, argv);
+    }
     if (std::strcmp(argv[2], "replay-report") == 0) {
       auto parsed = cli::parseOrReport(
           cli::kConfigReplayReportCmd, "nythera config replay-report",
           std::span<char* const>{argv + 3, static_cast<std::size_t>(argc - 3)}
       );
-      if (!parsed)
+      if (!parsed) {
         return 1;
-      if (parsed->helpRequested)
+      }
+      if (parsed->helpRequested) {
         return 0;
+      }
       ReplayOptions options{
           .reportPath = parsed->positionals.front(),
           .targetDir = parsed->value("--target"),

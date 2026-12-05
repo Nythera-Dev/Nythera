@@ -1,5 +1,7 @@
 #include "shell/bar/widgets/bluetooth_widget_definition.h"
 
+#include "shell/bar/glyph_value_definition.h"
+
 namespace {
 
   // A powered-off adapter has no connected device, so hiding on "no connected device"
@@ -14,6 +16,10 @@ namespace {
 
 const nythera::bar::WidgetDefinition<BluetoothWidget::Options>& bluetoothWidgetDefinition() {
   using nythera::bar::field;
+  using nythera::bar::glyphPositionField;
+  using nythera::bar::peekDelayField;
+  using nythera::bar::peekField;
+  using nythera::bar::whenAllTrue;
   using Options = BluetoothWidget::Options;
 
   static const nythera::bar::WidgetDefinition<Options> definition{
@@ -22,6 +28,9 @@ const nythera::bar::WidgetDefinition<BluetoothWidget::Options>& bluetoothWidgetD
           field<&Options::showLabel>({
               .key = "show_label",
           }),
+          glyphPositionField<Options>(whenAllTrue({"show_label"})),
+          peekField<Options>(whenAllTrue({"show_label"})),
+          peekDelayField<Options>(whenAllTrue({"show_label"})),
           field<&Options::hideWhenAdapterOff>({
               .key = "hide_when_adapter_off",
               .presentation =

@@ -6,7 +6,6 @@
 #include "config/config_types.h"
 #include "core/deferred_call.h"
 #include "i18n/i18n.h"
-#include "net/url_open.h"
 #include "notification/notification_filter.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -196,7 +195,7 @@ namespace {
   }
 
   bool calendarSourceChecked(const CalendarAccountDraft& draft, const CalendarSource& source) {
-    return draft.calendars.empty() || std::ranges::contains(draft.calendars, source.id);
+    return draft.calendars.empty() ? source.defaultSelected : std::ranges::contains(draft.calendars, source.id);
   }
 
   std::string trimInput(Input* input) { return input != nullptr ? StringUtils::trim(input->value()) : std::string{}; }
@@ -375,6 +374,7 @@ void SettingsWindow::openActionsMenu() {
           .entries = std::move(entries),
           .minMenuWidth = 220.0F * scale,
           .maxMenuWidth = Style::menuAutoMaxWidth * scale,
+          .textScale = m_textScale,
           .maxVisible = 8,
           .anchor =
               PopupAnchorRect{
@@ -430,6 +430,7 @@ void SettingsWindow::openBarWidgetAddPopup(const std::vector<std::string>& laneP
   if (m_widgetAddPopup == nullptr) {
     m_widgetAddPopup = std::make_unique<settings::WidgetAddPopup>();
     m_widgetAddPopup->initialize(*m_wayland, *m_config, *m_renderContext);
+    m_widgetAddPopup->setTextScale(m_textScale);
     m_widgetAddPopup->setOnSelect([this](
                                       const std::vector<std::string>& selectedLanePath, const std::string& value,
                                       const std::string& newInstanceType, const std::string& newInstanceId,
@@ -493,6 +494,7 @@ void SettingsWindow::openSearchPickerPopup(settings::SearchPickerOpenRequest req
   if (m_searchPickerPopup == nullptr) {
     m_searchPickerPopup = std::make_unique<SearchPickerPopup>();
     m_searchPickerPopup->initialize(*m_wayland, *m_config, *m_renderContext);
+    m_searchPickerPopup->setTextScale(m_textScale);
   }
 
   if (m_widgetAddPopup != nullptr && m_widgetAddPopup->isOpen()) {
@@ -525,8 +527,9 @@ void SettingsWindow::openSearchPickerPopup(settings::SearchPickerOpenRequest req
             .value = opt.value,
             .label = opt.label,
             .description = opt.description,
+            .group = opt.group,
             .enabled = true,
-            .icon = {},
+            .icon = opt.icon,
             .preview = opt.preview,
         }
     );
@@ -692,7 +695,8 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
                 .minHeight = Style::controlHeight * scale,
                 .paddingV = Style::spaceXs * scale,
                 .paddingH = Style::spaceMd * scale,
-                .radius = Style::scaledRadiusMd(scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = scale,
                 .onClick = std::move(onSelect),
             })
         );
@@ -738,7 +742,8 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
                 .minHeight = Style::controlHeight * scale,
                 .paddingV = Style::spaceXs * scale,
                 .paddingH = Style::spaceMd * scale,
-                .radius = Style::scaledRadiusMd(scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = scale,
                 .onClick =
                     [this] {
                       if (m_editorSheetModal != nullptr) {
@@ -753,7 +758,8 @@ void SettingsWindow::openMonitorOverrideCreateDialog(std::optional<std::string> 
                 .minHeight = Style::controlHeight * scale,
                 .paddingV = Style::spaceXs * scale,
                 .paddingH = Style::spaceMd * scale,
-                .radius = Style::scaledRadiusMd(scale),
+                .styleRadius = Style::radiusMd,
+                .styleRadiusScale = scale,
                 .onClick = doCreate,
             })
         )
@@ -1275,6 +1281,9 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
     draft->calendars = account->calendars;
     if (account->type == "google") {
       draft->provider = CalendarAccountProvider::Google;
+      const std::string rawDiscovery =
+          m_config->stateString(kCalendarDiscoveryOwner, account->id + "_calendars").value_or(std::string{});
+      draft->discoveredCalendars = calendar::parseCalendarSources(rawDiscovery);
     } else if (account->type == "ics") {
       draft->provider = CalendarAccountProvider::IcsFileURL;
     } else if (account->type == "vdir") {
@@ -1326,7 +1335,7 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
               markSettingsWriteError(message);
               return;
             }
-            (void)m_config->setStateString(kCalendarDiscoveryOwner, accountId + "_calendars", "");
+            m_config->setStateString(kCalendarDiscoveryOwner, accountId + "_calendars", "");
             markSettingsWriteSuccess(true);
             if (m_editorSheetModal != nullptr) {
               m_editorSheetModal->close();
@@ -1638,7 +1647,7 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
         )
     );
 
-    if (!draft->creating && draft->provider != CalendarAccountProvider::Google && !draft->discoveredCalendars.empty()) {
+    if (!draft->creating && !draft->discoveredCalendars.empty()) {
       auto calendars = ui::column({
           .align = FlexAlign::Stretch,
           .gap = Style::spaceXs * scale,
@@ -1657,7 +1666,8 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
           .gap = Style::spaceXs * scale,
           .padding = Style::spaceSm * scale,
           .fill = colorSpecFromRole(ColorRole::SurfaceContainerLow),
-          .radius = Style::scaledRadiusMd(scale),
+          .styleRadius = Style::radiusMd,
+          .styleRadiusScale = scale,
       });
       for (const CalendarSource& source : draft->discoveredCalendars) {
         const bool checked = calendarSourceChecked(*draft, source);
@@ -1807,17 +1817,17 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
       const std::vector<std::string> base = {"calendar", "account", draft->id};
 
       std::string type = "caldav";
-      if (draft->provider == CalendarAccountProvider::Google)
+      if (draft->provider == CalendarAccountProvider::Google) {
         type = "google";
-      else if (ics)
+      } else if (ics) {
         type = "ics";
-      else if (vdir)
+      } else if (vdir) {
         type = "vdir";
+      }
 
       overrides.push_back({{base[0], base[1], base[2], "type"}, type});
       overrides.push_back({{base[0], base[1], base[2], "name"}, draft->name});
       overrides.push_back({{base[0], base[1], base[2], "color"}, draft->color});
-      // Manual calendar selection is currently populated by CalDAV discovery; Google uses CalendarList selected.
       overrides.push_back({{base[0], base[1], base[2], "calendars"}, draft->calendars});
       if (caldav) {
         overrides.push_back(
@@ -1940,7 +1950,8 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
             .variant = ButtonVariant::Secondary,
             .minHeight = Style::controlHeight * scale,
             .paddingH = Style::spaceMd * scale,
-            .radius = Style::scaledRadiusMd(scale),
+            .styleRadius = Style::radiusMd,
+            .styleRadiusScale = scale,
             .onClick = [this] {
               if (m_editorSheetModal != nullptr) {
                 m_editorSheetModal->close();
@@ -1957,7 +1968,8 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
               .variant = ButtonVariant::Secondary,
               .minHeight = Style::controlHeight * scale,
               .paddingH = Style::spaceMd * scale,
-              .radius = Style::scaledRadiusMd(scale),
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
               .onClick = [persistAccount] { persistAccount(true, false); },
           })
       );
@@ -1970,7 +1982,8 @@ void SettingsWindow::openCalendarAccountEditor(std::optional<std::string> accoun
             .variant = ButtonVariant::Primary,
             .minHeight = Style::controlHeight * scale,
             .paddingH = Style::spaceMd * scale,
-            .radius = Style::scaledRadiusMd(scale),
+            .styleRadius = Style::radiusMd,
+            .styleRadiusScale = scale,
             .onClick = [persistAccount, google] { persistAccount(true, google); },
         })
     );
@@ -2354,9 +2367,11 @@ void SettingsWindow::openPluginSettingsEditor(std::string pluginId) {
 }
 
 void SettingsWindow::openPluginStore() {
-  if (m_config == nullptr || m_pluginManager == nullptr) {
+  if (m_config == nullptr || m_pluginManager == nullptr || m_pluginStoreLoading) {
     return;
   }
+  m_pluginStoreLoading = true;
+  requestSceneRebuild();
   // Refresh the browsable catalog off the UI thread (throttled) and read it there too:
   // discoverCatalog clones on first browse and lazy-fetches catalog blobs from the
   // blobless clone, both network-bound. Only the sheet build runs on the main thread.
@@ -2395,6 +2410,8 @@ void SettingsWindow::openPluginStore() {
     }
 
     DeferredCall::callLater([this, catalog = std::move(catalog), owners = std::move(owners)] mutable {
+      m_pluginStoreLoading = false;
+      requestSceneRebuild();
       if (m_wayland == nullptr
           || m_renderContext == nullptr
           || m_surface == nullptr
@@ -2490,6 +2507,11 @@ void SettingsWindow::openPluginStore() {
           m_editorSheetModal->rebuildBody();
         }
       });
+      storeContent->setOnLayoutNeeded([this] {
+        if (m_pluginStoreSheetOpen && m_editorSheetModal != nullptr) {
+          m_editorSheetModal->requestLayout();
+        }
+      });
 
       m_editorSheetModal->open(
           settings::SettingsSheetRequest{
@@ -2507,11 +2529,12 @@ void SettingsWindow::openPluginStore() {
                     .minWidth = Style::controlHeightSm * scale,
                     .minHeight = Style::controlHeightSm * scale,
                     .padding = Style::spaceXs * scale,
-                    .radius = Style::scaledRadiusMd(scale),
+                    .styleRadius = Style::radiusMd,
+                    .styleRadiusScale = scale,
                     .onClick = [storeContent] { storeContent->closeDetail(); },
                 });
               },
-              .createHeaderAction = [storeContent, scale] -> std::unique_ptr<Node> {
+              .createHeaderAction = [this, storeContent, scale] -> std::unique_ptr<Node> {
                 const auto pageUrl = storeContent->detailPageUrl();
                 const auto sourceUrl = storeContent->detailSourceUrl();
                 if (!pageUrl.has_value() && !sourceUrl.has_value()) {
@@ -2528,8 +2551,9 @@ void SettingsWindow::openPluginStore() {
                           .minWidth = Style::controlHeightSm * scale,
                           .minHeight = Style::controlHeightSm * scale,
                           .padding = Style::spaceXs * scale,
-                          .radius = Style::scaledRadiusMd(scale),
-                          .onClick = [url = *pageUrl] { (void)net::openInBrowser(url); },
+                          .styleRadius = Style::radiusMd,
+                          .styleRadiusScale = scale,
+                          .onClick = [this, url = *pageUrl] { openBrowserUrl(url); },
                       })
                   );
                 }
@@ -2543,8 +2567,9 @@ void SettingsWindow::openPluginStore() {
                           .minWidth = Style::controlHeightSm * scale,
                           .minHeight = Style::controlHeightSm * scale,
                           .padding = Style::spaceXs * scale,
-                          .radius = Style::scaledRadiusMd(scale),
-                          .onClick = [url = *sourceUrl] { (void)net::openInBrowser(url); },
+                          .styleRadius = Style::radiusMd,
+                          .styleRadiusScale = scale,
+                          .onClick = [this, url = *sourceUrl] { openBrowserUrl(url); },
                       })
                   );
                 }
@@ -2562,7 +2587,7 @@ void SettingsWindow::openPluginStore() {
                           )
                       );
                     }
-                    storeContent->populateBody(body, m_surface->renderTarget().renderer(), m_asyncTextures);
+                    storeContent->populateBody(body, m_surface->renderTarget().renderer());
                   },
               .scale = scale,
               .minWidth = 800.0F,
@@ -2589,6 +2614,7 @@ void SettingsWindow::openPluginStore() {
                     storeContent->detachGrid();
                     m_pluginFileCache.setOnReady(nullptr);
                     storeContent->setOnRebuildNeeded(nullptr);
+                    storeContent->setOnLayoutNeeded(nullptr);
                     m_pluginStoreSheetOpen = false;
                   },
           }

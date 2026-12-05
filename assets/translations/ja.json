@@ -89,7 +89,13 @@
       "tool-numbering": "番号付きマーカー（n）",
       "tool-rectangle": "長方形（s）・Shiftキーを押しながら正方形を描画",
       "tool-text": "テキスト（t）",
-      "undo": "元に戻す（Ctrl+Z）"
+      "undo": "元に戻す（Ctrl+Z）",
+      "capture": "もう一度撮影",
+      "capture-window": "エディターを開いたときにフォーカスされていたウィンドウを撮影（Ctrl+W）。現在の編集内容は破棄されます",
+      "zoom": "ズーム・Ctrl+マウスホイールで拡大・縮小、Ctrl+ドラッグで表示位置を移動",
+      "zoom-in": "拡大（Ctrl++）",
+      "zoom-out": "縮小（Ctrl+-）",
+      "zoom-reset": "表示領域に合わせる（Ctrl+0）"
     },
     "screenshot": {
       "annotate-export-failed": "注釈付き画像を生成できませんでした",
@@ -401,7 +407,8 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fiはオフです",
       "wifi-on": "Wi-Fiはオンです",
-      "wired-connection": "有線"
+      "wired-connection": "有線",
+      "hotspot-active": "Wi-Fiでホットスポットを提供中です。Wi-Fiをオフにするとホットスポットも停止します"
     },
     "notifications": {
       "clear-all": "すべての通知を消去",
@@ -417,7 +424,13 @@
       },
       "filter-empty-body": "この絞り込み条件に一致する通知はありません。",
       "filter-empty-title": "ここには何もありません",
-      "untitled": "無題の通知"
+      "untitled": "無題の通知",
+      "collapse": "折りたたむ",
+      "collapse-group": "グループを折りたたむ",
+      "dismiss": "閉じる",
+      "dismiss-group": "グループを閉じる",
+      "expand": "展開する",
+      "expand-group": "グループを展開する"
     },
     "power": {
       "battery": "電池",
@@ -714,7 +727,8 @@
         "visualization-mode-wave": "波形",
         "visualization-mode-wave-rings": "波形＋リング",
         "wave-thickness": "波形の太さ",
-        "widget-section": "ウィジェット"
+        "widget-section": "ウィジェット",
+        "show-media-controls": "メディア操作"
       },
       "state": {
         "grid": "グリッド"
@@ -814,7 +828,8 @@
         "objects": "物",
         "people": "人",
         "symbols": "記号",
-        "travel": "旅行"
+        "travel": "旅行",
+        "unicode": "ユニコード"
       },
       "recently-used": "最近使用した項目"
     },
@@ -905,7 +920,8 @@
   "notifications": {
     "actions": {
       "fallback": "操作",
-      "open": "開く"
+      "open": "開く",
+      "show-in-folder": "フォルダに表示"
     },
     "inline-reply": {
       "button": "返信",
@@ -1145,7 +1161,9 @@
         "unset-placeholder": "クリックしてキーを割り当て…"
       },
       "list": {
-        "add-entry-placeholder": "項目を追加…"
+        "add-entry-placeholder": "項目を追加…",
+        "add-entry": "エントリを追加",
+        "drag": "並べ替え"
       },
       "path-browse": {
         "file-title": "ファイルを選択",
@@ -1308,6 +1326,14 @@
               "colors": "色",
               "list": "ワークスペース",
               "pills": "ピルのスタイル"
+            },
+            "capsule": "カプセル",
+            "colors": "色",
+            "content": "内容",
+            "size-text": "サイズとテキスト",
+            "tray": {
+              "drawer": "ドロワー",
+              "icon-overrides": "アイコンの上書き設定"
             }
           }
         }
@@ -1354,7 +1380,14 @@
       "merged-user-title": "統合ユーザー設定（推奨）",
       "privacy-warning-description": "どちらの書き出し方法でも、APIキーやパスワードなど、設定ファイルに保存されている機密情報が含まれる場合があります。プラグインの設定も対象です。書き出したファイルは非公開として扱い、共有する前に機密情報を削除してください。",
       "privacy-warning-title": "書き出したファイルに機密情報が含まれる可能性があります",
-      "title": "設定を書き出す"
+      "title": "設定を書き出す",
+      "credentials-blank": "空欄",
+      "credentials-blank-description": "認証情報のキーを残し、値を空欄にします。インポート後に設定が必要な項目を確認できます",
+      "credentials-keep": "保持",
+      "credentials-keep-description": "報を設定どおりに書き出します。ファイルは非公開で保管してください",
+      "credentials-omit": "除外",
+      "credentials-omit-description": "認証情報を書き出しファイルに含めません",
+      "credentials-title": "認証情報"
     },
     "idle": {
       "behavior": {
@@ -1496,7 +1529,8 @@
         "system": "システム",
         "templates": "テンプレート",
         "umbriel": "Umbriel",
-        "wallpaper": "壁紙"
+        "wallpaper": "壁紙",
+        "lock-screen": "ロック画面"
       }
     },
     "notifications": {
@@ -1560,7 +1594,9 @@
       },
       "layer": {
         "overlay": "オーバーレイ",
-        "top": "トップ"
+        "top": "トップ",
+        "auto": "自動",
+        "follow": "追従"
       },
       "notification-urgency": {
         "critical": "緊急",
@@ -1593,6 +1629,32 @@
         "unit": {
           "imperial": "華氏",
           "metric": "摂氏"
+        }
+      },
+      "lockscreen": {
+        "transition": {
+          "crt": "CRT"
+        }
+      },
+      "screenshot": {
+        "region-modifier": {
+          "space": "スペース"
+        }
+      },
+      "shell": {
+        "window-switcher-style": {
+          "grid": "グリッド"
+        }
+      },
+      "theme": {
+        "terminal-colors": {
+          "palette": "パレット",
+          "standard": "標準"
+        }
+      },
+      "wallpaper": {
+        "transition": {
+          "crt": "CRT"
         }
       }
     },
@@ -1839,6 +1901,10 @@
         "wallpaper-generation-scheme": {
           "description": "壁紙の色を配色に変換する方法を選択",
           "label": "壁紙からの配色生成方式"
+        },
+        "terminal-colors": {
+          "description": "「パレット」ではターミナルの色を壁紙に合わせ、「標準」では赤・緑・黄を見分けやすい色に保ちます",
+          "label": "ターミナルの配色"
         }
       },
       "backdrop": {
@@ -2030,6 +2096,10 @@
         "widget-spacing": {
           "description": "バーウィジェット間の間隔",
           "label": "ウィジェット間隔"
+        },
+        "auto-hide-reserve-space": {
+          "description": "自動非表示またはスマート自動非表示では、バーの表示中のみ領域を確保し、非表示の間はウィンドウが画面全体を使用できるようにする",
+          "label": "表示中のみ領域を確保"
         }
       },
       "desktop": {
@@ -2225,6 +2295,18 @@
         "show-running": {
           "description": "ピン留めされていない実行中のアプリを表示",
           "label": "実行中のアプリを表示"
+        },
+        "auto-hide-reveal-delay": {
+          "description": "非表示のドックを表示するために、画面端にマウスポインターを置いておく時間。0にするとすぐに表示",
+          "label": "表示までの待ち時間"
+        },
+        "icon-saturation": {
+          "description": "アプリアイコンの彩度。0にするとグレースケールで表示",
+          "label": "アイコンの彩度"
+        },
+        "icon-shadow": {
+          "description": "各アプリアイコンの形に沿って柔らかい影を付ける",
+          "label": "アイコンの影"
         }
       },
       "hooks": {
@@ -2358,6 +2440,18 @@
         "validate": {
           "description": "選択を確定、入力を送信、またはフォーカス中の項目を実行",
           "label": "確定"
+        },
+        "category-next": {
+          "description": "ランチャーのカテゴリが非表示の場合は表示し、その後は次のカテゴリまたはコントロールセンターのタブに順番に切り替える",
+          "label": "次のカテゴリへ"
+        },
+        "category-previous": {
+          "description": "ランチャーのカテゴリが非表示の場合は表示し、その後は前のカテゴリまたはコントロールセンターのタブに順番に切り替える",
+          "label": "前のカテゴリへ"
+        },
+        "select-all": {
+          "description": "範囲指定のスクリーンショット撮影中にデスクトップ全体を選択",
+          "label": "すべて選択"
         }
       },
       "lockscreen": {
@@ -2422,6 +2516,14 @@
           "button": "編集モードを切替",
           "description": "ロック画面のウィジェットを追加、移動、サイズ変更",
           "label": "ロック画面ウィジェット編集"
+        },
+        "dnd": {
+          "description": "画面のロック中はおやすみモードを有効にし、ロック解除時に元の状態に戻す",
+          "label": "おやすみモード"
+        },
+        "tint-color": {
+          "description": "ロック画面の背景に重ねる色",
+          "label": "重ねる色"
         }
       },
       "notifications": {
@@ -2521,6 +2623,18 @@
         "width": {
           "description": "拡大・縮小前のポップアップ通知の幅（ピクセル）",
           "label": "幅"
+        },
+        "group-by-app": {
+          "description": "通知履歴タブの通知をアプリごとにグループ化",
+          "label": "アプリごとにグループ化"
+        },
+        "newest-on-edge": {
+          "description": "新しいトーストを表示位置側の画面端に配置し、以前のトーストを押し出す。トーストの並びの末尾には追加しない",
+          "label": "新着トーストを画面端に表示"
+        },
+        "show-progress-bar": {
+          "description": "通知トーストに残りの表示時間を示すプログレスバーを表示。常に表示される重大な通知では、固定のアクセント表示として使用",
+          "label": "プログレスバーを表示"
         }
       },
       "panels": {
@@ -3094,6 +3208,11 @@
         "weather-unit": {
           "description": "気象表示の単位",
           "label": "単位"
+        },
+        "spectrum-frame-rate": {
+          "description": "フレームレートを上げると動きが滑らかになりますが、リソースの使用量も増加します",
+          "label": "ビジュアライザーのフレームレート",
+          "option": "{fps} FPS"
         }
       },
       "shared": {
@@ -3153,6 +3272,10 @@
         },
         "shadow-direction": {
           "label": "影の方向"
+        },
+        "colorize-icons": {
+          "description": "「外観」で設定した共通のアプリアイコンの色を使って、アプリアイコンの色を変更",
+          "label": "アプリアイコンの色を変更"
         }
       },
       "shell": {
@@ -3554,6 +3677,14 @@
         "window-switcher-style": {
           "description": "立体的なカルーセル表示または枠付きのコンパクト表示を選択",
           "label": "スイッチャーの表示形式"
+        },
+        "circular-avatar": {
+          "description": "ランチャーとコントロールセンターで円形のアバターを使用。無効にするとシェルの角丸設定に合わせる",
+          "label": "円形アバター"
+        },
+        "screenshot-append-mode-suffix": {
+          "description": "保存するファイル名の末尾に、撮影モードに応じた-region、-annotated、-window、-desktopなどの接尾辞を追加",
+          "label": "撮影モードの接尾辞を追加"
         }
       },
       "system": {
@@ -3668,6 +3799,10 @@
         "transitions": {
           "description": "壁紙切替時に使用できる効果（切替ごとに1つをランダム選択）",
           "label": "切替効果"
+        },
+        "sync-transitions": {
+          "description": "壁紙が切り替わるとき、すべてのモニターで同じトランジション効果を使用",
+          "label": "モニター間でトランジションを同期"
         }
       }
     },
@@ -4278,7 +4413,10 @@
         "time": "時刻",
         "workspace-label-centered": "中央揃え",
         "workspace-label-corner": "角",
-        "workspace-label-inside": "ピルの内側"
+        "workspace-label-inside": "ピルの内側",
+        "default": "既定",
+        "desktop": "デスクトップ",
+        "symbolic": "シンボリック"
       },
       "settings": {
         "actions": {
@@ -4464,11 +4602,13 @@
           "description": "アイコングリフの名前",
           "label": "グリフ",
           "sysmon-description": "カスタムアイコングリフ。空欄の場合は選択した統計項目のアイコンを使用",
-          "volume-description": "カスタムアイコングリフ。空欄の場合は内蔵の動的アイコンを使用"
+          "volume-description": "カスタムアイコングリフ。空欄の場合は内蔵の動的アイコンを使用",
+          "tray-description": "トレイ用のカスタムグリフ。空欄の場合はドロワーを指す山形のアイコンを使用し、Peek時には表示が切り替わる"
         },
         "glyph-position": {
           "description": "数値やビジュアライザーに対するグリフまたはカスタム画像とカスタムラベルの配置を設定",
-          "label": "グリフの位置"
+          "label": "グリフの位置",
+          "sysmon-description": "数値やビジュアライザーに対するグリフまたはカスタム画像とカスタムラベルの配置を設定"
         },
         "group-by-workspace": {
           "description": "コンポジターから情報を取得できる場合、タスクバーアイコンをワークスペースごとのカプセルにまとめる",
@@ -4922,6 +5062,51 @@
         "workspace-label-placement": {
           "description": "角、端の中央、またはピルの内側に配置",
           "label": "ワークスペースラベルの配置"
+        },
+        "colorize-icons": {
+          "description": "「外観」で設定した共通のアプリアイコンの色を使って、このウィジェットのアプリアイコンの色を変更",
+          "label": "アプリアイコンの色を変更"
+        },
+        "drawer-background-opacity": {
+          "description": "分離されたドロワーパネルの背景の不透明度",
+          "label": "ドロワーの背景の不透明度"
+        },
+        "empty-label": {
+          "description": "フォーカス中のウィンドウがない場合に表示するテキスト。空欄の場合は「No active window」を表示",
+          "label": "ウィンドウがないときのラベル"
+        },
+        "expand": {
+          "description": "バーの先頭または末尾に配置した場合、空き領域を他のスペーサーと均等に分けて広がります。それ以外の位置では指定した長さを維持します",
+          "label": "拡張"
+        },
+        "icon-override-blacklist": {
+          "description": "アイコンの上書き設定から除外するトレイアイコンの一覧",
+          "label": "アイコン上書きの除外リスト"
+        },
+        "icon-type": {
+          "description": "トレイで使用するアイコンの種類を選択",
+          "label": "アイコンの種類"
+        },
+        "peek": {
+          "description": "通常はグリフのみを表示し、マウスポインターを重ねると値がスライドして表示される",
+          "label": "Peek"
+        },
+        "peek-delay-ms": {
+          "description": "値がスライドして表示されるまでのホバー時間（ミリ秒）。0にするとすぐに表示",
+          "label": "Peekの待ち時間"
+        },
+        "separator": {
+          "description": "ワークスペースのインジケーター間に表示するテキスト。空欄の場合は区切り文字や余分な間隔を追加しません",
+          "label": "区切り文字"
+        },
+        "separator-color": {
+          "description": "ワークスペースの区切りに使用する色。テーマの色に加え、16進数カラーコードでの指定にも対応",
+          "label": "区切りの色"
+        },
+        "workspace-monitors": {
+          "all": "すべてのモニター",
+          "description": "このウィジェットに表示するワークスペースのモニターとその順序を指定。空欄の場合は、バーが表示されているモニターのワークスペースのみを表示",
+          "label": "ワークスペースの表示対象モニター"
         }
       },
       "types": {

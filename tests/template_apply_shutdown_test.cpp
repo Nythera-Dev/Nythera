@@ -1,3 +1,4 @@
+#include "test_isolation.h"
 // Destroying TemplateApplyService must not hang on a template hook that never exits. Every
 // hook here ignores SIGTERM, so only the SIGKILL escalation ends it; the test checks that
 // teardown returns within one grace period and leaves no hook process behind.
@@ -9,11 +10,11 @@
 
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <signal.h>
 #include <string>
 #include <sys/types.h>
 #include <thread>
@@ -26,7 +27,8 @@ namespace {
   using nythera::theme::GeneratedPalette;
   using nythera::theme::TemplateApplyService;
 
-  constexpr std::chrono::milliseconds kGrace{1500};
+  // Hooks ignore SIGTERM, so any grace exercises the SIGKILL path; keep it short so the test is fast.
+  constexpr std::chrono::milliseconds kGrace{250};
 
   void writeFile(const std::filesystem::path& path, const std::string& text) {
     std::ofstream out(path);
@@ -65,7 +67,7 @@ namespace {
       const std::filesystem::path& root, const std::string& templates,
       const std::vector<std::filesystem::path>& pidFiles, std::vector<pid_t>& pids
   ) {
-    writeFile(root / "config" / "nythera" / "config.toml", templates);
+    writeFile(root / "config" / "nythera" / "shell" / "config.toml", templates);
 
     auto config = std::make_unique<ConfigService>();
     auto service = std::make_unique<TemplateApplyService>(*config, kGrace);
@@ -193,15 +195,10 @@ namespace {
 } // namespace
 
 int main() {
-  const std::filesystem::path root =
-      std::filesystem::temp_directory_path() / ("nythera-template-shutdown-" + std::to_string(::getpid()));
-  std::filesystem::remove_all(root);
-  std::filesystem::create_directories(root / "config" / "nythera");
-  std::filesystem::create_directories(root / "state" / "nythera" / "shell");
-  std::filesystem::create_directories(root / "data");
-  ::setenv("NYTHERA_CONFIG_HOME", (root / "config").c_str(), 1);
-  ::setenv("NYTHERA_STATE_HOME", (root / "state").c_str(), 1);
-  ::setenv("NYTHERA_DATA_HOME", (root / "data").c_str(), 1);
+  const nythera::test::ScopedTestEnv env({.prefix = "nythera-template-shutdown"});
+  const auto& root = env.root();
+  std::filesystem::create_directories(env.config() / "nythera" / "shell");
+  std::filesystem::create_directories(env.state() / "nythera" / "shell");
   writeFile(root / "input.tmpl", "static content, this test is about hooks\n");
   // A minimal asset bundle, so the built-in template config can be replaced.
   std::filesystem::create_directories(root / "assets" / "fonts");
@@ -211,17 +208,12 @@ int main() {
   writeFile(root / "assets" / "fonts" / "nythera-tabler.ttf", "");
   writeFile(root / "assets" / "templates" / "builtin.toml", "");
   writeFile(root / "assets" / "translations" / "en.json", "{}\n");
-  ::setenv("NYTHERA_ASSETS_DIR", (root / "assets").c_str(), 1);
+  const nythera::test::ScopedEnvVar assets("NYTHERA_ASSETS_DIR", (root / "assets").string());
 
   test_stuck_inline_post_hook(root);
   test_stuck_sync_and_async_hooks_share_one_deadline(root);
   test_stuck_undo_hook(root);
   test_stuck_community_undo_hook(root);
 
-  ::unsetenv("NYTHERA_CONFIG_HOME");
-  ::unsetenv("NYTHERA_STATE_HOME");
-  ::unsetenv("NYTHERA_DATA_HOME");
-  ::unsetenv("NYTHERA_ASSETS_DIR");
-  std::filesystem::remove_all(root);
   return 0;
 }

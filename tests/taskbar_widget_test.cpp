@@ -1,5 +1,5 @@
-#include "shell/bar/widgets/taskbar_widget.h"
 #include "shell/bar/taskbar_group_geometry.h"
+#include "shell/bar/widgets/taskbar_widget.h"
 #include "tests/test_check.h"
 
 #include <cstdint>
@@ -10,6 +10,12 @@
 
 class TaskbarWidgetTestAccess {
 public:
+  static std::string workspaceGroupLabel(
+      const Workspace& workspace, std::string_view displayKey, TaskbarLabelSource source, std::size_t index = 0
+  ) {
+    return TaskbarWidget::workspaceGroupLabel(workspace, index, displayKey, source);
+  }
+
   static std::pair<bool, bool>
   compare(std::uintptr_t previousHandle, std::uintptr_t nextHandle, std::string previousTitle, std::string nextTitle) {
     const TaskbarWidget::TaskModel previous{
@@ -167,6 +173,42 @@ int main() {
   TEST_CHECK(taskbarBadgeContentStart(false, true, 40.0F, 1.0F, 4.0F) >= 32.0F + 4.0F);
   TEST_CHECK(taskbarBadgeContentStart(false, false, 40.0F, 1.0F, 4.0F) >= 24.0F + 4.0F);
   TEST_CHECK(taskbarBadgeContentStart(true, true, 18.0F, 1.0F, 4.0F) >= 19.0F + 4.0F);
+
+  const Workspace namedWorkspace{.id = "42", .name = "10-project", .index = 10};
+  TEST_CHECK(
+      TaskbarWidgetTestAccess::workspaceGroupLabel(namedWorkspace, "10-project", TaskbarLabelSource::Id) == "10"
+  );
+  TEST_CHECK(
+      TaskbarWidgetTestAccess::workspaceGroupLabel(namedWorkspace, "10-project", TaskbarLabelSource::Name)
+      == "10-project"
+  );
+  TEST_CHECK(TaskbarWidgetTestAccess::workspaceGroupLabel(Workspace{.index = 6}, "6", TaskbarLabelSource::Name) == "6");
+  TEST_CHECK(
+      TaskbarWidgetTestAccess::workspaceGroupLabel(
+          Workspace{.id = "12", .name = "project"}, "project", TaskbarLabelSource::Id
+      )
+      == "12"
+  );
+  TEST_CHECK(TaskbarWidgetTestAccess::workspaceGroupLabel({}, "", TaskbarLabelSource::Id, 2) == "3");
+  TEST_CHECK(
+      TaskbarWidgetTestAccess::workspaceGroupLabel(Workspace{.name = "project"}, "", TaskbarLabelSource::Name)
+      == "project"
+  );
+
+  const Workspace kdeWorkspace{
+      .id = "42b3940c-7656-4c29-bf76-98f534b42472",
+      .name = "10-project",
+      .index = 3,
+  };
+  TEST_CHECK(TaskbarWidgetTestAccess::workspaceGroupLabel(kdeWorkspace, "", TaskbarLabelSource::Name) == "10-project");
+  TEST_CHECK(TaskbarWidgetTestAccess::workspaceGroupLabel(kdeWorkspace, "", TaskbarLabelSource::Id) == "3");
+  TEST_CHECK(
+      TaskbarWidgetTestAccess::workspaceGroupLabel(
+          Workspace{.id = "a2b3940c-7656-4c29-bf76-98f534b42472", .name = "project", .index = 3}, "",
+          TaskbarLabelSource::Name
+      )
+      == "project"
+  );
 
   // Title changes are patched into retained labels and tooltips, never treated as structural.
   TEST_CHECK(TaskbarWidgetTestAccess::compare(11, 11, "old", "new") == std::pair(true, true));

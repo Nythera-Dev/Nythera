@@ -3,7 +3,7 @@
 #include "capture/toplevel_thumbnail_capture.h"
 #include "compositors/window_inspector.h"
 #include "shell/panel/panel.h"
-#include "wayland/wayland_toplevels.h"
+#include "shell/wayland/wayland_toplevels.h"
 
 #include <optional>
 #include <vector>

@@ -6,6 +6,7 @@
 #include "render/core/texture_manager.h"
 #include "render/scene/node.h"
 #include "ui/builders.h"
+#include "ui/controls/image.h"
 #include "util/file_utils.h"
 
 #include <algorithm>
@@ -50,6 +51,8 @@ void DesktopStickerWidget::create() {
   auto image = ui::image({
       .out = &m_image,
       .fit = ImageFit::Contain,
+      // doLayout sizes the sticker from the aspect ratio, known only once the decode lands.
+      .configure = [this](Image& control) { control.setAsyncReadyCallback([this] { requestLayout(); }); },
   });
   rootNode->addChild(std::move(image));
   setRoot(std::move(rootNode));
